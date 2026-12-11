@@ -35,14 +35,14 @@ weapp-dev build cloud        # 只编译云函数
 
 可选的任务类型：
 
-| 类型    | 说明                                                        |
-| ------- | ----------------------------------------------------------- |
-| `npm`   | 使用 miniprogram-ci 构建 npm 依赖                           |
-| `wxss`  | 通过 Vite 编译样式为 `.wxss`                                |
-| `wxml`  | 转译 WXML（Tailwind 类名转义、Vant 组件注册、CDN 路径替换） |
-| `copy`  | 复制 JSON / JS / WXS 及 `weapp.copy` 配置的静态资源         |
-| `ts`    | 使用 tsdown 编译 TypeScript                                 |
-| `cloud` | 独立编译云函数并原位输出 JS                                 |
+| 类型    | 说明                                                     |
+| ------- | -------------------------------------------------------- |
+| `npm`   | 使用 miniprogram-ci 构建 npm 依赖                        |
+| `wxss`  | 通过 Vite 编译样式为 `.wxss`                             |
+| `wxml`  | 转译 WXML、自动注册组件、改写静态资源引用                |
+| `copy`  | 复制内置资源，包括根级 JSON 和源码目录下的 JS、WXS、WXSS |
+| `ts`    | 使用 tsdown 编译 TypeScript，并处理自定义静态资源复制    |
+| `cloud` | 独立编译云函数并原位输出 JS                              |
 
 ::: warning 单独构建的注意事项
 各任务之间存在隐含依赖（例如 WXML 增量编译依赖 WXSS 阶段生成的全局类名缓存）。日常请优先使用全量 `build` 或 `dev`，按类型构建主要用于调试。

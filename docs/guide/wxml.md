@@ -1,6 +1,6 @@
 # WXML 转译
 
-WXML 转译阶段负责三件事：Tailwind 类名转义、CDN 资源路径替换、组件自动注册。
+WXML 转译会处理 Tailwind 类名转义、静态资源引用改写和组件自动注册。
 
 ## Tailwind 类名转义
 
@@ -24,19 +24,20 @@ WXML 中的 Tailwind 类名会自动转义为小程序兼容的格式：
 <van-button type="primary">按钮</van-button> <my-card title="标题" />
 ```
 
-构建时会自动检测未注册的组件，写入 dist 中对应的页面 JSON。
+存在同名页面 JSON 时，构建会将可解析且尚未注册的组件写入输出 JSON 的 `usingComponents`。手动注册优先，源 JSON 保持原样。
 
 详见 [组件自动注册指南](/guide/components)。
 
 ## 开发模式的行为
 
-- **修改 `.wxml`** — 重新转译该文件。文件未变更（与缓存一致）时直接跳过。
+- **新增或修改 `.wxml`** — 转译该文件。只有内容与缓存一致且输出文件仍存在时才跳过。
+- **移动或删除 `.wxml`** — 清理旧路径的产物。移动到新路径或移回原路径时，会重新生成对应产物。
 - **修改页面 `.json`** — 重新扫描同名 WXML 中的组件使用情况，必要时重写 dist 中的 JSON（例如你手动删除了某个组件注册，只要 WXML 里还在用，就会重新补回）。
 - **新增 Tailwind 类** — 见 [Tailwind CSS 增量更新](/guide/tailwindcss#开发模式的增量更新)。
 
 ## CDN 路径替换
 
-配置 [CDN](/guide/assets-cdn) 后，WXML 中以下两种形式的资源绝对路径会被改写：
+配置了 [`copy.mode`](/guide/assets-cdn) 的外置资源后，匹配的 WXML 资源绝对路径会被改写，例如以下两种写法。
 
 ```html
 <!-- src 属性 -->
@@ -46,7 +47,7 @@ WXML 中的 Tailwind 类名会自动转义为小程序兼容的格式：
 <view style="background-image: url(/static/bg.png)" />
 ```
 
-改写结果（生产环境）：
+以下示例为 HTTP(S) 模式的改写结果。
 
 ```html
 <image src="https://cdn.example.com/assets/logo.png" />

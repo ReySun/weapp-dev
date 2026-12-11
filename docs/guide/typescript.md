@@ -44,7 +44,7 @@ TS 编译阶段还内置了三个处理插件，均无需配置：
 - **`vitePluginDeleteEmptyExport`** — 移除产物中多余的空导出语句 `export {}`。tsdown 在给没有显式导出的小程序入口文件（如 `app.ts`、页面/组件脚本）生成 ESM 产物时，会自动追加一条空的 `export {}` 语句（用于把文件标记为 ES 模块）。这条语句在小程序运行时可能引发报错，因此该插件会在入口 chunk 中将其删除。
 - **`vitePluginRewritePnpmImport`** — 改写 pnpm 虚拟目录风格的导入路径，保证产物在小程序环境可解析。
 
-如果配置了 [CDN](/guide/assets-cdn)，TS 产物中字符串字面量形式的资源绝对路径也会被一并改写。
+TS 产物中以字符串字面量出现的资源绝对路径，会按匹配到的 [`weapp.copy` 外置模式](/guide/assets-cdn) 改写。
 
 ## 开发模式的增量编译
 

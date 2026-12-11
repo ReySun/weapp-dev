@@ -101,7 +101,7 @@ pnpm dev
 pnpm build
 ```
 
-输出到 `dist/`，样式与 TS 均会被压缩，CDN 路径使用 `cdn.url` 前缀。
+输出到 `dist/`，样式与 TS 均会被压缩。配置了 HTTP(S) `copy.mode` 的资源引用会改写为对应地址。
 
 ## 接下来
 

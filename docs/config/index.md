@@ -62,7 +62,7 @@ export default defineConfig({
     platform: "weapp",
     format: "esm",
 
-    copy: [{ from: "src/assets", to: "dist/assets" }],
+    copy: ["assets/tabbar", { source: "assets/images", mode: "https://cdn.example.com" }],
 
     weappTwConfig: {
       customAttributes: {
@@ -76,12 +76,6 @@ export default defineConfig({
       subPackages: {
         sub1: { dependencies: ["mp-html"] },
       },
-    },
-
-    cdn: {
-      dirs: ["assets", "static"],
-      url: "https://cdn.example.com",
-      dev: { enabled: false },
     },
   },
 });

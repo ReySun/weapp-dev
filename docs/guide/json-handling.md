@@ -26,21 +26,19 @@ src/*.json               → dist/     （仅 srcRoot 根目录一层）
 
 ## 页面/组件 JSON：WXML 阶段处理
 
-页面/组件的同名 JSON 由 WXML 转译阶段（阶段 3）负责，逻辑如下：
+WXML 转译阶段处理页面或组件的同名 JSON。
 
-1. 读取 WXML 文件，检测其中使用的 `van-*` 组件；
-2. 解析同名 JSON，若存在未注册的 Vant 组件，自动补充到 `usingComponents` 并写入 dist；
-3. 若没有需要新增的组件，则将 JSON **原样复制**到 dist。
+1. 读取 WXML，扫描可由组件解析器识别的标签，包括本地组件、Vant、TDesign 和自定义解析器支持的组件。
+2. 读取同名 JSON，将缺少的组件补到输出 JSON 的 `usingComponents`。已手动注册的条目优先。
+3. 如果无需补充组件，将源 JSON 原样复制到输出目录。
 
-换句话说，页面/组件 JSON 大多数情况下就是复制，但当 WXML 用了未注册的 Vant 组件时会被**增强后写入**。详见 [WXML 与组件](/guide/wxml#vant-组件自动注册)。
+自动注册只写入输出 JSON。详见[组件自动注册指南](/guide/components)。
 
 ## 开发模式的增量处理
 
-JSON 文件变更时触发的是 `transformWxmlFile({ isJsonChanged: true })`，流程：
-
-- 找到同名 WXML，重新扫描其中的 `van-*` 组件；
-- 与当前 JSON 的 `usingComponents` 比对，缺什么补什么，写入 dist；
-- 如果不需要新增组件，执行普通复制（内容一致时跳过）。
+- 修改 WXML 或同名 JSON 会重新计算输出 JSON 中的自动注册。移除 WXML 标签后，之前自动补充的条目会消失，手动配置的条目会保留。
+- 开发时新增或修改没有同名 WXML 的 JSON，会原样复制该 JSON。
+- 移动 JSON 会清理旧路径的产物，再按新路径是否存在同名 WXML 决定处理方式。
 
 ::: tip 一个实际效果
 如果你手动从页面 JSON 的 `usingComponents` 里删掉了一个组件，但 WXML 里还在使用它，保存 JSON 后 `weapp-dev` 会自动把这个组件注册**补回来**。
@@ -48,8 +46,8 @@ JSON 文件变更时触发的是 `transformWxmlFile({ isJsonChanged: true })`，
 
 ## 与 `weapp.copy` 的关系
 
-[`weapp.copy`](/config/weapp#copy) 是用户自定义的额外复制规则（语法同 tsdown）。**不要**在 `copy` 里配置 JSON 文件——js/wxs/json 已由上述内部逻辑处理，重复配置会导致不可预期的覆盖行为。
+页面和组件 JSON 已由上述流程处理。配置 [`weapp.copy`](/config/weapp#copy) 时，请将源路径指向需要额外复制的静态资源，避免普通复制覆盖自动注册后的 JSON。
 
 ## 为什么这样设计
 
-页面/组件 JSON 不直接进「资源复制」，是因为它可能需要在 WXML 阶段被改写（Vant 组件注册）。如果两个阶段都处理同一文件，既浪费 IO 又可能互相覆盖。因此：根级 JSON 走复制通道，页面/组件 JSON 走 WXML 通道，各管一段。
+根级 JSON 由内置复制任务处理。页面和组件的 JSON 由 WXML 流程处理，以便在写入输出时补全组件注册。

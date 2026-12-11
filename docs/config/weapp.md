@@ -71,29 +71,31 @@ TS 输出格式。推荐保持默认 `esm` 以获得更好的 tree-shaking，并
 
 ## copy
 
-- **类型：** `CopyOptions | CopyOptionsFn`
-- **默认：** `undefined`
+- **类型** `CopyOptions | CopyOptionsFn`
+- **默认值** `undefined`
 
-静态文件复制配置，语法与 [tsdown 的 copy 配置](https://tsdown.dev/options/config-file)完全一致：
+配置静态资源复制和路径改写。条目可以是字符串或 `{ source, mode? }`。字符串是本地复制的简写。 `source` 相对于 `srcRoot`，复制到 `outDir` 时保留相对目录层级。 `copy` 也接受返回条目数组的同步或异步函数。
 
 ```ts
 export default defineConfig({
   weapp: {
     copy: [
-      "src/assets", // 目录简写
-      "src/env.d.ts", // 单文件
-      { from: "src/assets", to: "dist/assets" },
-      { from: "src/styles/**/*.css", to: "dist", flatten: true },
+      "assets/tabbar",
+      "assets/favicon.png",
+      { source: "assets/preview", mode: "server" },
+      { source: "assets/images", mode: "https://cdn.example.com/my-project" },
     ],
   },
 });
 ```
 
-与 tsdown 不同的是：开发模式下会监听文件系统，**新增的匹配文件也会增量复制**。
+- `local` 是默认模式，开发和生产均复制资源，支持目录和单文件。
+- `server` 在开发时通过 Vite 提供资源，生产构建时按 `local` 复制。
+- HTTP(S) 地址将资源引用改写为对应地址，开发和生产均从该地址加载。
 
-::: warning
-`js` / `wxs` / `json` 文件已由内部逻辑处理（自动复制 + 组件自动注册），配置 `copy` 时**不要**包含这类文件，避免重复处理。
-:::
+路径改写按目录前缀匹配。旧的 `weapp.cdn` 和 tsdown 风格的 `copy` 条目需要迁移到 `source` 和 `mode`。迁移示例见[静态资源与 CDN](/guide/assets-cdn)。
+
+WXML、项目样式、TS 和页面 JSON 由对应的编译流程处理。请将 `copy` 指向静态资源目录，避免重复处理源码。
 
 ## weappTwConfig
 
@@ -196,74 +198,6 @@ export default defineConfig({
 
 ::: info
 只要根目录 `package.json` 的 `dependencies` 非空，npm 构建就会执行；没有依赖时任务自动跳过。`npm.mainPackage` 字段已废弃，无需配置。
-:::
-
-## cdn
-
-- **类型：** `WeappDevCdnConfig`
-
-静态资源 CDN 外置配置，详见 [静态资源与 CDN 指南](/guide/assets-cdn)。
-
-```ts
-interface WeappDevCdnConfig {
-  /**
-   * 需要外置的静态资源目录（相对 srcRoot，无需 `/` 前缀）
-   * @example ['assets', 'static']
-   */
-  dirs: string[];
-  /**
-   * 生产环境 CDN 地址前缀
-   * @example 'https://cdn.example.com'
-   */
-  url: string;
-  /**
-   * 开发环境配置
-   */
-  dev?: {
-    /**
-     * 是否启用开发环境路径替换
-     * @default false
-     */
-    enabled?: boolean;
-    /**
-     * 自定义开发前缀，默认使用 Vite Dev Server 地址（优先局域网 IP，便于真机预览）
-     * @example 'http://192.168.1.100:3000'
-     */
-    prefix?: string;
-  };
-}
-```
-
-配置示例：
-
-```ts
-export default defineConfig({
-  weapp: {
-    cdn: {
-      // 需要外置的静态资源目录（相对 srcRoot，无需 / 前缀）
-      dirs: ["assets", "static"],
-      // 生产环境 CDN 地址前缀
-      url: "https://cdn.example.com",
-      dev: {
-        // 开发环境是否启用路径替换，默认 false
-        enabled: false,
-        // 自定义开发前缀，默认使用 Vite Dev Server 的局域网地址
-        prefix: "http://192.168.1.100:3000",
-      },
-    },
-  },
-});
-```
-
-| 字段          | 类型       | 说明                                                                               |
-| ------------- | ---------- | ---------------------------------------------------------------------------------- |
-| `dirs`        | `string[]` | 需要外置的资源目录（相对 `srcRoot`），命中这些目录的资源路径会被改写               |
-| `url`         | `string`   | 生产环境 CDN 前缀，`build` 时所有命中路径改写为该前缀                              |
-| `dev.enabled` | `boolean`  | 开发环境是否启用路径替换，默认 `false`（开发时不替换，资源仍走本地 dist）          |
-| `dev.prefix`  | `string`   | 自定义开发前缀；不传则自动使用 Vite Dev Server 地址（优先局域网 IP，便于真机预览） |
-
-::: warning 与 copy 配置的关系
-启用 CDN 后，框架会自动处理资源复制逻辑（被替换的资源不再复制到 dist）。`weapp.copy` 中应避免手动配置复制 CDN 目录下的文件。
 :::
 
 ## components

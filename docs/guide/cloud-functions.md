@@ -29,6 +29,8 @@ weapp-dev cloud init login
 
 命令在云函数根目录下生成 `login/index.ts`、`login/package.json` 和 `login/config.json`。模板使用 `wx-server-sdk`，入口配置为 `"main": "index.js"`。函数目录已存在时会报错，原有文件会保留。
 
+如果另一个终端已运行 `weapp-dev dev`，新增文件会触发监听编译。单独运行初始化命令时，创建完成后可以运行 `weapp-dev build cloud` 生成 JS。
+
 ## 编译与监听
 
 `weapp-dev build` 会运行独立的云函数编译步骤，也可以用 `weapp-dev build cloud` 单独编译。编译器只读取云函数根目录直属子目录中的 `package.json`。例如 `main` 为 `lib/index.js` 时，将 `lib/index.ts` 作为该函数的独立入口，然后把产物写回 `lib/index.js`。缺少对应 TS 入口的函数会跳过。

@@ -96,4 +96,4 @@ module.exports = {
 
 生产构建使用 Vite `build` 全量编译，产物压缩。
 
-配置了 [CDN](/guide/assets-cdn) 时，WXSS 中 `url(/assets/...)` 形式的绝对路径会被自动改写为 CDN 地址。
+匹配 [`weapp.copy` 外置资源目录](/guide/assets-cdn) 的 `url(/assets/...)` 会根据 `mode` 改写为开发服务器或 CDN 地址。
