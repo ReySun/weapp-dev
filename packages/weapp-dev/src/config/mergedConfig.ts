@@ -46,7 +46,6 @@ export const initWeappDevContext = async () => {
   }
 
   WeappDevContext.config.cloudfunctionRoot = resolveCloudfunctionRoot();
-  console.log(WeappDevContext.config.cloudfunctionRoot);
 
   // 归一化 cdn.dirs，确保均以 "/" 开头
   if (WeappDevContext.config.cdn?.dirs) {
