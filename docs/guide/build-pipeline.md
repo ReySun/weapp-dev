@@ -1,9 +1,9 @@
 # 构建流程
 
-`weapp-dev` 的构建按固定顺序执行 **5 个阶段**，以 Listr 任务列表的形式展示进度与耗时：
+`weapp-dev` 默认按固定顺序执行 **6 个阶段**，以 Listr 任务列表的形式展示进度与耗时：
 
 ```
-1. NPM 构建 → 2. WXSS 编译 → 3. WXML 转译 → 4. 资源复制 → 5. TS 编译
+1. NPM 构建 → 2. WXSS 编译 → 3. WXML 转译 → 4. 资源复制 → 5. TS 编译 → 6. 云函数编译
 ```
 
 ## 各阶段说明
@@ -34,6 +34,10 @@
 
 使用 tsdown 编译 TypeScript：自动识别入口、按分包结构拆分代码、清理空导出、改写 pnpm 路径。详见 [TypeScript 与分包](/guide/typescript)。
 
+### 6. 云函数编译 {#cloud-functions}
+
+独立编译云函数。将 `weapp.enableCloudCompile` 设为 `false` 时，任务列表会移除此阶段。入口规则和单独构建命令见[云函数指南](/guide/cloud-functions)。
+
 ## 开发与生产的差异
 
 |          | `weapp-dev dev`                       | `weapp-dev build`             |
@@ -56,7 +60,7 @@
 | `weapp.copy` 匹配的文件新增 | 增量复制到 dist                |
 | 任意文件删除                | 同步删除 dist 中对应产物       |
 
-事件按「文件 + 事件类型」做 200ms 防抖，连续保存不会触发重复编译。
+小程序文件事件按「文件 + 事件类型」做 200ms 防抖。云函数的监听和产物清理规则见[云函数指南](/guide/cloud-functions)。
 
 ## 构建前检查
 

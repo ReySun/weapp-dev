@@ -11,6 +11,20 @@
 
 当 `srcRoot` 保持默认值 `'src'` 但项目根目录下没有 `src` 文件夹、却存在 `miniprogram` 文件夹时（微信开发者工具默认 TS 模板结构），会**自动切换**为 `'miniprogram'`。
 
+## cloudfunctionRoot
+
+- **类型** `string`
+- **默认值** 读取 `project.config.json` 中的 `cloudfunctionRoot`
+
+云函数根目录，必须与生效的 `srcRoot` 同级。目录校验与配置同步规则见[云函数指南](/guide/cloud-functions)。
+
+## enableCloudCompile
+
+- **类型：** `boolean`
+- **默认：** `true`
+
+设为 `false` 时，构建任务列表会移除云函数编译步骤，`weapp-dev build cloud` 和开发模式下的云函数增量编译也会停用。
+
 ## outDir
 
 - **类型：** `string`
@@ -46,7 +60,7 @@
 
 - `alipay`（支付宝小程序，`.axml` / `.acss`）
 - `tt`（抖音小程序，`.ttml` / `.ttss`）
-  :::
+:::
 
 ## format
 

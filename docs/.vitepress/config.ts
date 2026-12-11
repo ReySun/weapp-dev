@@ -39,6 +39,7 @@ export default defineConfig({
         text: "功能指南",
         items: [
           { text: "TypeScript 与分包", link: "/guide/typescript" },
+          { text: "云函数", link: "/guide/cloud-functions" },
           { text: "样式（WXSS）", link: "/guide/styling" },
           { text: "Tailwind CSS", link: "/guide/tailwindcss" },
           { text: "WXML 转译", link: "/guide/wxml" },

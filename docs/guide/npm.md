@@ -59,7 +59,7 @@ export default defineConfig({
 - 子包名必须与 `app.json` 中 `subPackages[].root` 一致；
 - 被分配到子包的依赖**不能**再被主包页面引用，否则运行时报模块找不到；
 - 一个依赖只能分配给一个子包。
-  :::
+:::
 
 配合 [TS 自动分包拆包](/guide/typescript#自动分包拆包)，JS 代码与 npm 依赖都能做到按需入包。
 

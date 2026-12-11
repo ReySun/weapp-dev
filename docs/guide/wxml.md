@@ -8,7 +8,7 @@ WXML 中的 Tailwind 类名会自动转义为小程序兼容的格式：
 
 ```html
 <!-- 源码 -->
-<view class="w-[100px] h-[50px] bg-[#123456]"></view>
+<view class="h-[50px] w-[100px] bg-[#123456]"></view>
 
 <!-- 转译后 -->
 <view class="w-_100px_ h-_50px_ bg-_h_123456_"></view>

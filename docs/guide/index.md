@@ -50,4 +50,5 @@
 ## 下一步
 
 - [快速开始](/guide/getting-started) — 5 分钟接入现有项目
-- [构建流程](/guide/build-pipeline) — 了解 5 个构建阶段如何协作
+- [云函数](/guide/cloud-functions) — 配置目录、创建函数并编译
+- [构建流程](/guide/build-pipeline) — 了解各构建阶段如何协作

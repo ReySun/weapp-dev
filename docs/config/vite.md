@@ -81,6 +81,7 @@ export default defineConfig({
 ```ts
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { normalizePath } from "vite";
 import { defineConfig } from "weapp-dev/config";
 

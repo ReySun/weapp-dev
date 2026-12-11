@@ -92,8 +92,8 @@ export default defineConfig({
 完成。在 WXML 中直接使用：
 
 ```html
-<view class="flex items-center justify-between px-[32rpx] bg-theme-500/80">
-  <text class="text-white text-sm">Hello Tailwind</text>
+<view class="bg-theme-500/80 flex items-center justify-between px-[32rpx]">
+  <text class="text-sm text-white">Hello Tailwind</text>
 </view>
 ```
 
