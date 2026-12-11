@@ -60,7 +60,8 @@ export async function initCommand({
         await ensureGetViteDevServer();
       }
     }
-  } catch {
+  } catch (error) {
     spinner.fail("weapp dev 初始化失败");
+    throw error;
   }
 }

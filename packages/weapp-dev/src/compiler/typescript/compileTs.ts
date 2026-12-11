@@ -32,7 +32,10 @@ export async function compileAllTs(
   addedEntries?: string[],
 ): Promise<boolean | undefined> {
   if (activeTsBuild) {
-    if (addedEntries === undefined) return;
+    if (addedEntries === undefined) {
+      await activeTsBuild;
+      return true;
+    }
     // 文件变更可能发生在启动编译期间，需要在启动编译结束后再构建一次。
     await activeTsBuild.catch(() => {});
     return compileAllTs(isProd, addedEntries);
@@ -67,8 +70,6 @@ export async function compileAllTs(
   try {
     await activeTsBuild;
     return true;
-  } catch (error) {
-    if (addedEntries !== undefined) throw error;
   } finally {
     activeTsBuild = undefined;
   }
