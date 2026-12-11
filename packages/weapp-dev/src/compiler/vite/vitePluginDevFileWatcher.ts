@@ -5,6 +5,7 @@ import type { Plugin } from "vite";
 
 import { WeappDevContext } from "@/config/mergedConfig";
 import { fsRemove, fsStat } from "@/utils/fs/fs";
+import { isPathInsideSrcRoot, resolveDistPath } from "@/utils/fs/resolveDistPath";
 import { copyLogger, tsLogger, deleteLogger } from "@/utils/logger";
 import { getWeappFileFinalExtensions } from "@/weapp/platform";
 import { getAllWxmlExts } from "@/weapp/wxml";
@@ -29,16 +30,11 @@ export function vitePluginDevFileWatcher(): Plugin {
       server.watcher.unwatch(`${path.resolve(process.cwd(), WeappDevContext.config.outDir)}/**`);
       server.watcher.unwatch(`${path.resolve(process.cwd(), "vite.config.ts")}`);
 
-      // 判断是 src 目录下的文件变化
-      const isSrcRoot = (_path: string) => {
-        return _path.startsWith(`${path.resolve(process.cwd(), WeappDevContext.config.srcRoot)}`);
-      };
-
       server.watcher.once("ready", () => {
         console.log("监听就绪...");
 
         server.watcher.on("add", (path) => {
-          if (!isSrcRoot(path)) {
+          if (!isPathInsideSrcRoot(path)) {
             return;
           }
           getDebounceHandler(path, "add")();
@@ -46,13 +42,13 @@ export function vitePluginDevFileWatcher(): Plugin {
         server.watcher.on("change", (path) => {
           // src 外部、项目内的 TS 依赖，后续会注册到 vite watcher
           // src外的非ts文件变化直接跳过
-          if (!path.endsWith(".ts") && !isSrcRoot(path)) {
+          if (!path.endsWith(".ts") && !isPathInsideSrcRoot(path)) {
             return;
           }
           getDebounceHandler(path, "change")();
         });
         server.watcher.on("unlink", (path) => {
-          if (!isSrcRoot(path)) {
+          if (!isPathInsideSrcRoot(path)) {
             return;
           }
           getDebounceHandler(path, "unlink")();
@@ -94,7 +90,7 @@ function getDebounceHandler(path: string, event: string) {
 // 处理文件事件的核心函数
 async function handleFileEvent(path: string, event: string) {
   const fileExt = path.split(".").pop();
-  const absolutePath = resolve(process.cwd(), path);
+  const absolutePath = resolve(WeappDevContext.config.cwd, path);
   // console.log(`absolutePath: ${absolutePath}, event: ${event}`);
 
   // 匹配需要copy的文件
@@ -165,14 +161,10 @@ async function handleFileEvent(path: string, event: string) {
 
 // 清理dist目录中的对应文件
 async function cleanDistFileOrDirFromSrc(srcPath: string) {
-  const { config } = WeappDevContext;
   const finalWxssExt = (await getWeappFileFinalExtensions()).wxss;
-
-  const { srcRoot, outDir } = config;
-  const distPath = srcPath
-    .replace(new RegExp(`(/*)${srcRoot}/`), `$1${outDir}/`)
+  const distPath = resolveDistPath(srcPath)
     .replace(/\.ts$/, ".js")
-    .replace(new RegExp(`.(${WeappCssProcessorList.join("|")})$`), `.${finalWxssExt}`);
+    .replace(new RegExp(`\\.(${WeappCssProcessorList.join("|")})$`), `.${finalWxssExt}`);
 
   const stat = await fsStat(distPath);
   if (!stat) return;
