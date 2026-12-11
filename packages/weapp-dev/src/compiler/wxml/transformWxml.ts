@@ -85,7 +85,16 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
 
   for (const wxmlFile of wxmlList) {
     try {
-      const content = readFileSync(wxmlFile, "utf-8");
+      let content: string;
+      try {
+        content = readFileSync(wxmlFile, "utf-8");
+      } catch (error) {
+        if (isJsonChanged && singleFile && (error as NodeJS.ErrnoException).code === "ENOENT") {
+          await copySrcFileToDist(_wxmlList);
+          continue;
+        }
+        throw error;
+      }
 
       // 文件未修改，直接跳过
       if (!isJsonChanged && !isWxmlFileChanged(wxmlFile, content)) {
@@ -220,11 +229,7 @@ async function copyOrReplaceJson({
     });
 
     if (hasNewComponents) {
-      ensureFile(
-        resolveDistPath(srcJsonPath),
-        JSON.stringify(json, null, 2),
-        { overwrite: true },
-      );
+      ensureFile(resolveDistPath(srcJsonPath), JSON.stringify(json, null, 2), { overwrite: true });
     } else {
       await copySrcFileToDist(srcJsonPath);
     }

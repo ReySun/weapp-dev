@@ -1,15 +1,74 @@
+import { resolve, sep } from "node:path";
+
 import { WeappDevContext } from "@/config/mergedConfig";
+import { fsCopy, fsRemove } from "@/utils/fs/fs";
 
 import { copy, resolveCopyEntries } from "./copy";
 
-export async function getMatchedCopyEntry(filepath: string) {
-  const resolvedCopyEntryList = await resolveCopyEntries(WeappDevContext.config);
-  const innerCopyEntryList = await resolveCopyEntries({ copy: getInnerCopyEntry() });
+async function resolveAssetCopyEntries() {
+  const { config } = WeappDevContext;
+  const [inner, custom] = await Promise.all([
+    resolveCopyEntries({ ...config, copy: getInnerCopyEntry() }),
+    resolveCopyEntries(config),
+  ]);
+  return [...inner, ...custom].map(({ from, to }) => ({ from, to: resolve(config.cwd, to) }));
+}
 
-  const matchedCopy = [...resolvedCopyEntryList, ...innerCopyEntryList].find(
-    (item) => item.from === filepath,
-  );
-  return matchedCopy ? { ...matchedCopy, to: WeappDevContext.config.outDir } : null;
+export function createAssetCopyWatcher() {
+  const targetsBySource = new Map<string, Set<string>>();
+  const sourceByTarget = new Map<string, string>();
+  const pathKey = (file: string) => (sep === "\\" ? file.toLowerCase() : file);
+
+  function recordCopy(source: string, target: string) {
+    const key = pathKey(source);
+    const targets = targetsBySource.get(key) ?? new Set<string>();
+    targets.add(target);
+    targetsBySource.set(key, targets);
+    sourceByTarget.set(pathKey(target), key);
+  }
+
+  // 保留启动时的 glob 匹配结果，源文件删除后就无法重新匹配。
+  const ready = resolveAssetCopyEntries().then((entries) => {
+    for (const { from, to } of entries) recordCopy(from, to);
+  });
+  let pending = ready;
+
+  return {
+    ready,
+    handle(source: string, event: string): Promise<boolean> {
+      // 同一目标可能被移动前后的两个源文件共享，按顺序更新复制记录。
+      const result = pending.then(async () => {
+        const key = pathKey(source);
+        if (event === "unlink") {
+          const targets = targetsBySource.get(key);
+          if (!targets) return false;
+          for (const target of targets) {
+            const targetKey = pathKey(target);
+            if (sourceByTarget.get(targetKey) === key) {
+              await fsRemove(target);
+              sourceByTarget.delete(targetKey);
+            }
+          }
+          targetsBySource.delete(key);
+          return true;
+        }
+
+        const entries = (await resolveAssetCopyEntries()).filter(
+          ({ from }) => pathKey(from) === key,
+        );
+        for (const target of new Set(entries.map(({ to }) => to))) {
+          await fsCopy(source, target);
+          recordCopy(source, target);
+        }
+        return entries.length > 0;
+      });
+      pending = result.then(
+        () => {},
+        () => {},
+      );
+      return result;
+    },
+  };
 }
 
 /**
@@ -36,7 +95,7 @@ export function getInnerCopyEntry() {
         const normalizedDir = dir.replace(/^\/+/, "");
         entries.push({
           from: [`${srcRoot}/${normalizedDir}/**/*`],
-          to: `${outDir}/${normalizedDir}`,
+          to: outDir,
           flatten: false,
         });
       }
@@ -48,6 +107,7 @@ export function getInnerCopyEntry() {
 
 export async function copyAssets() {
   return copy({
+    ...WeappDevContext.config,
     copy: getInnerCopyEntry(),
   });
 }

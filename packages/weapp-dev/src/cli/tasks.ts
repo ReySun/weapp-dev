@@ -80,7 +80,10 @@ export async function buildAllTasks({
       type: BuildTaskTypeEnum.copy,
       title: "复制 JSON/JS/WXSS",
       task: async (_ctx, _task) => {
-        const innerCopyEntryList = await resolveCopyEntries({ copy: getInnerCopyEntry() });
+        const innerCopyEntryList = await resolveCopyEntries({
+          ...WeappDevContext.config,
+          copy: getInnerCopyEntry(),
+        });
         if (!innerCopyEntryList.length) {
           _task?.skip("复制 JSON/JS/WXSS（已跳过）");
           return;

@@ -110,7 +110,9 @@ export function resolveCopyEntry(
   const to = entry.to ? path.resolve(cwd, entry.to) : outDir;
 
   const { base, dir } = path.parse(path.relative(cwd, from));
-  const destFolder = flatten || (!flatten && !dir) ? to : dir.replace(dir.split(path.sep)[0], to);
+  const firstSeparator = dir.indexOf(path.sep);
+  const destFolder =
+    flatten || firstSeparator === -1 ? to : path.join(to, dir.slice(firstSeparator + 1));
   const dest = path.join(destFolder, rename ? renameTarget(base, rename, from) : base);
 
   return { ...entry, from, to: dest };

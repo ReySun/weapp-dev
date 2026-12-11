@@ -11,8 +11,7 @@ import { getWeappFileFinalExtensions } from "@/weapp/platform";
 import { getAllWxmlExts } from "@/weapp/wxml";
 import { WeappCssProcessorList } from "@/weapp/wxss";
 
-import { copy } from "../copy/copy";
-import { getMatchedCopyEntry } from "../copy/copyAssets";
+import { createAssetCopyWatcher } from "../copy/copyAssets";
 import { compileTs, compileAllTs } from "../typescript/compileTs";
 import { transformWxmlFile } from "../wxml/transformWxml";
 import { compileWxss } from "../wxss/compileWxss";
@@ -26,6 +25,7 @@ export function vitePluginDevFileWatcher(): Plugin {
     enforce: "post",
 
     async configureServer(server) {
+      const assetCopyWatcher = createAssetCopyWatcher();
       // 不监听dist下的文件变化
       server.watcher.unwatch(`${path.resolve(process.cwd(), WeappDevContext.config.outDir)}/**`);
       server.watcher.unwatch(`${path.resolve(process.cwd(), "vite.config.ts")}`);
@@ -37,7 +37,7 @@ export function vitePluginDevFileWatcher(): Plugin {
           if (!isPathInsideSrcRoot(path)) {
             return;
           }
-          getDebounceHandler(path, "add")();
+          getDebounceHandler(path, "add", assetCopyWatcher)();
         });
         server.watcher.on("change", (path) => {
           // src 外部、项目内的 TS 依赖，后续会注册到 vite watcher
@@ -45,15 +45,16 @@ export function vitePluginDevFileWatcher(): Plugin {
           if (!path.endsWith(".ts") && !isPathInsideSrcRoot(path)) {
             return;
           }
-          getDebounceHandler(path, "change")();
+          getDebounceHandler(path, "change", assetCopyWatcher)();
         });
         server.watcher.on("unlink", (path) => {
           if (!isPathInsideSrcRoot(path)) {
             return;
           }
-          getDebounceHandler(path, "unlink")();
+          getDebounceHandler(path, "unlink", assetCopyWatcher)();
         });
       });
+      await assetCopyWatcher.ready;
     },
   };
 }
@@ -62,7 +63,11 @@ export function vitePluginDevFileWatcher(): Plugin {
 const debounceHandlers = new Map<string, ReturnType<typeof debounce>>();
 
 // 获取或创建防抖处理函数
-function getDebounceHandler(path: string, event: string) {
+function getDebounceHandler(
+  path: string,
+  event: string,
+  assetCopyWatcher: ReturnType<typeof createAssetCopyWatcher>,
+) {
   const key = `${path}:${event}`;
   if (!debounceHandlers.has(key)) {
     console.log(`${event} -> ${relative(process.cwd(), path)}`);
@@ -71,7 +76,7 @@ function getDebounceHandler(path: string, event: string) {
       debounce(
         async () => {
           try {
-            await handleFileEvent(path, event);
+            await handleFileEvent(path, event, assetCopyWatcher);
           } catch (error) {
             console.error(`处理文件事件失败 ${path}:`, error);
           } finally {
@@ -88,21 +93,21 @@ function getDebounceHandler(path: string, event: string) {
 }
 
 // 处理文件事件的核心函数
-async function handleFileEvent(path: string, event: string) {
+async function handleFileEvent(
+  path: string,
+  event: string,
+  assetCopyWatcher: ReturnType<typeof createAssetCopyWatcher>,
+) {
   const fileExt = path.split(".").pop();
   const absolutePath = resolve(WeappDevContext.config.cwd, path);
   // console.log(`absolutePath: ${absolutePath}, event: ${event}`);
 
-  // 匹配需要copy的文件
-  const matchedCopyEntry = await getMatchedCopyEntry(absolutePath);
+  const handledCopy = await assetCopyWatcher.handle(absolutePath, event);
 
   switch (event) {
     case "change":
     case "add":
-      if (matchedCopyEntry) {
-        await copy({
-          copy: [matchedCopyEntry],
-        });
+      if (handledCopy) {
         copyLogger.success(`${event}: ${path}`);
         return;
       }
@@ -141,10 +146,7 @@ async function handleFileEvent(path: string, event: string) {
       break;
 
     case "unlink":
-      // case "unlinkDir":
-      if (matchedCopyEntry) {
-        await cleanDistFileOrDirFromSrc(matchedCopyEntry.from);
-      } else {
+      if (!handledCopy) {
         await cleanDistFileOrDirFromSrc(path);
       }
 
