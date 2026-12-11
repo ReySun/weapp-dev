@@ -77,6 +77,12 @@ export interface WeappDevConfig {
   cloudfunctionRoot?: string;
 
   /**
+   * 是否开启云函数编译。
+   * @default true
+   */
+  enableCloudCompile?: boolean;
+
+  /**
    * 输出目录
    * @default 'dist'
    */
@@ -241,6 +247,7 @@ interface WeappDevNpmConfig {
  */
 export interface ResolvedWeappDevConfig extends WeappDevConfig {
   srcRoot: string;
+  enableCloudCompile: boolean;
   outDir: string;
   emptyOutDir: boolean;
   logLevel: LogLevel;
@@ -254,6 +261,7 @@ export interface ResolvedWeappDevConfig extends WeappDevConfig {
 
 export const DefaultWeappDevConfig: ResolvedWeappDevConfig = {
   srcRoot: "src",
+  enableCloudCompile: true,
   outDir: "dist",
   logLevel: "info",
   platform: "weapp",

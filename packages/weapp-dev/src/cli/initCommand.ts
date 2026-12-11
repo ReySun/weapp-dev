@@ -55,7 +55,7 @@ export async function initCommand({
     checkMiniprogramRoot();
     if (!isProd) {
       const { WeappDevContext } = await import("@/config/mergedConfig");
-      if (WeappDevContext.config.cloudfunctionRoot) {
+      if (WeappDevContext.config.enableCloudCompile && WeappDevContext.config.cloudfunctionRoot) {
         const { ensureGetViteDevServer } = await import("@/compiler/vite/viteDevServer");
         await ensureGetViteDevServer();
       }

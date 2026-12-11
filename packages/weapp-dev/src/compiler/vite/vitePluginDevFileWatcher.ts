@@ -95,8 +95,8 @@ const debounceHandlers = new Map<string, ReturnType<typeof debounce>>();
  * 事件处理返回 true 表示属于云函数目录，小程序监听器可以跳过该事件。
  */
 function createCloudFunctionWatcher(watcher: ViteDevServer["watcher"]) {
-  const { cwd, cloudfunctionRoot } = WeappDevContext.config;
-  if (!cloudfunctionRoot) return;
+  const { cwd, cloudfunctionRoot, enableCloudCompile } = WeappDevContext.config;
+  if (!enableCloudCompile || !cloudfunctionRoot) return;
   const cloudRoot = resolve(cwd, cloudfunctionRoot);
   let dependencies: ReadonlySet<string> = new Set();
   const stopTrackingDependencies = onCloudDependenciesChanged((files) => {

@@ -115,14 +115,18 @@ export async function buildAllTasks({
     },
   ];
 
+  const enabledTasks = WeappDevContext.config.enableCloudCompile
+    ? taskConfigList
+    : taskConfigList.filter(({ type }) => type !== BuildTaskTypeEnum.cloud);
+
   const innerTasks =
     typeof buildTaskType === "string"
-      ? taskConfigList.filter((item) => item.type === buildTaskType)
+      ? enabledTasks.filter((item) => item.type === buildTaskType)
       : !buildTaskType || buildTaskType.length === 0
-        ? Object.values(taskConfigList)
-        : taskConfigList.filter((item) => buildTaskType.includes(item.type));
+        ? enabledTasks
+        : enabledTasks.filter((item) => buildTaskType.includes(item.type));
 
-  const totalTaskCount = Object.keys(taskConfigList).length;
+  const totalTaskCount = enabledTasks.length;
   const innerTaskCount = innerTasks.length;
   if (innerTaskCount === 0) return innerTaskCount;
 
