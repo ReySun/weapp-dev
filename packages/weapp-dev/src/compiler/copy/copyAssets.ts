@@ -1,7 +1,8 @@
+import { rm } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 
 import { WeappDevContext } from "@/config/mergedConfig";
-import { fsCopy, fsRemove } from "@/utils/fs/fs";
+import { fsCopy } from "@/utils/fs/fs";
 
 import { copy, resolveCopyEntries } from "./copy";
 
@@ -45,7 +46,7 @@ export function createAssetCopyWatcher() {
           for (const target of targets) {
             const targetKey = pathKey(target);
             if (sourceByTarget.get(targetKey) === key) {
-              await fsRemove(target);
+              await rm(target, { force: true, recursive: true });
               sourceByTarget.delete(targetKey);
             }
           }

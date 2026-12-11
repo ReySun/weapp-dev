@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, basename } from "node:path";
+import { dirname } from "node:path";
 
 import type { WeappPageComponentJson } from "@weapp-dev/miniprogram-json-schema";
 import { globSync } from "tinyglobby";
@@ -12,7 +12,7 @@ import type { WeappTwContext } from "@/types/weapp-tw";
 import { ensureFile } from "@/utils/fs/ensureFile";
 import { fsStat } from "@/utils/fs/fs";
 import { resolveDistPath } from "@/utils/fs/resolveDistPath";
-import { wxmlLogger } from "@/utils/logger";
+import { formatLogPath, wxmlLogger } from "@/utils/logger";
 import { replaceFileExt } from "@/utils/string/replaceFileExt";
 import { getWeappFileFinalExtensions } from "@/weapp/platform";
 import { getAllWxmlGlobPattern } from "@/weapp/wxml";
@@ -70,7 +70,7 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
   const { weappTwConfig } = WeappDevContext.config;
 
   if (!wxmlList || !wxmlList.length) {
-    return;
+    return false;
   }
 
   if (weappTwConfig.enable && !wxmlCtx) {
@@ -83,6 +83,7 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
     });
   }
 
+  let updated = false;
   for (const wxmlFile of wxmlList) {
     try {
       let content: string;
@@ -91,6 +92,7 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
       } catch (error) {
         if (isJsonChanged && singleFile && (error as NodeJS.ErrnoException).code === "ENOENT") {
           await copySrcFileToDist(_wxmlList);
+          updated = true;
           continue;
         }
         throw error;
@@ -101,35 +103,23 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
         continue;
       }
 
-      let start = null;
-
-      const { isClassChanged, classes, addedClass, detectedComponents } = wxmlFileChangedInfo(
+      const { isClassChanged, classes, detectedComponents } = wxmlFileChangedInfo(
         wxmlFile,
         content,
       );
 
       // 更新json文件
-      await copyOrReplaceJson({ wxmlFile, detectedComponents });
+      await copyOrReplaceJson({ wxmlFile, detectedComponents, isJsonChanged });
 
       // json变更的时候，wxml不需要更新
       if (isJsonChanged) {
+        updated = true;
         continue;
       }
 
-      // 增量构建，检查 css class 是否变更过
-      if (isIncremental) {
-        start = Date.now();
-
-        // css class有变更过
-        if (isClassChanged) {
-          // 检查app.wxss里面有没有这些class，没有则需要启动构建app.wxss
-          if (!isIncludeAllClassList([...classes])) {
-            wxmlLogger.info(`增量tw class: ${addedClass}`);
-            // 不需要await
-            // compileAllWxssOnSubProcess(true);
-            compileAppWxss();
-          }
-        }
+      // 新增的 class 不在 app.wxss 中时，触发应用样式编译。
+      if (isIncremental && isClassChanged && !isIncludeAllClassList([...classes])) {
+        void compileAppWxss(wxmlFile);
       }
 
       // 转义 WXML tw class
@@ -170,14 +160,13 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
       // 写入成功之后再设置缓存
       setWxmlCache(wxmlFile, content);
 
-      if (start) {
-        const duration = Date.now() - start;
-        wxmlLogger.success(`${basename(wxmlFile)}编译完成 (${duration}ms)`);
-      }
+      updated = true;
     } catch (error) {
-      console.error(`❌ 编译失败 ${wxmlFile}:`, error);
+      if (isIncremental) throw error;
+      wxmlLogger.error(`编译失败 ${formatLogPath(wxmlFile, WeappDevContext.config.cwd)}`, error);
     }
   }
+  return updated;
 }
 
 /**
@@ -189,9 +178,11 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
 async function copyOrReplaceJson({
   wxmlFile,
   detectedComponents,
+  isJsonChanged,
 }: {
   wxmlFile: string;
   detectedComponents: string[];
+  isJsonChanged: boolean;
 }) {
   // const wxmlExt = (await getWeappFileFinalExtensions()).wxml;
   // 更新同名 wxml 的 dist json文件
@@ -205,6 +196,7 @@ async function copyOrReplaceJson({
     try {
       json = JSON.parse(jsonContent);
     } catch (e) {
+      if (isJsonChanged) throw e;
       console.log(e);
     }
     if (!json.usingComponents) {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
 
-import { wxssLogger } from "@/utils/logger";
+import { WeappDevContext } from "@/config/mergedConfig";
+import { formatLogPath, wxssLogger } from "@/utils/logger";
 import { getAppWxssDistPath, getAppWxssSrcPath } from "@/weapp/wxss";
 import { getAllWxssSrcPaths } from "@/weapp/wxss";
 import { taskManager } from "@/worker/taskManager";
@@ -16,33 +16,32 @@ import { setClassCache } from "./globalClassCache";
  * 编译 WXSS 文件
  * @param input WXSS 文件路径
  */
-export async function compileWxss(input: string, showLog = true) {
+export async function compileWxss(input: string) {
   const viteDevServer = await ensureGetViteDevServer();
-  let start = null;
-  if (showLog) {
-    start = Date.now();
-  }
-
   if (!viteDevServer) {
     throw new Error("viteDevServer is not initialized");
   }
   await viteDevServer.transformRequest(input);
-
-  if (showLog && start) {
-    const duration = Date.now() - start;
-    wxssLogger.success(`${path.basename(input)}编译完成 (${duration}ms)`);
-  }
 }
 
 /**
  * 快捷编译 app.wxss，wxml文件更新时可能需要更新它。
  */
-export async function compileAppWxss() {
-  const appSrcWxssPath = await getAppWxssSrcPath();
-  if (!appSrcWxssPath) {
-    return;
+export async function compileAppWxss(triggerFile: string) {
+  const start = Date.now();
+  const { cwd } = WeappDevContext.config;
+  const trigger = formatLogPath(triggerFile, cwd);
+  let file = "应用样式";
+  try {
+    const input = await getAppWxssSrcPath();
+    if (!input) return;
+
+    file = formatLogPath(input, cwd);
+    await compileWxss(input);
+    wxssLogger.success(`${file}（由 ${trigger} 触发） · ${Date.now() - start}ms`);
+  } catch (error) {
+    wxssLogger.error(`编译失败 · ${file}（由 ${trigger} 触发） · ${Date.now() - start}ms`, error);
   }
-  await compileWxss(appSrcWxssPath);
 }
 
 /**
@@ -57,7 +56,7 @@ export async function compileAllWxss(isProd: boolean = false) {
       ensureGetViteDevServer();
     }
     // const limit = pLimit(2000); // 👈 推荐 4~8
-    await Promise.all(styles.map(async (input) => await compileWxss(input, false)));
+    await Promise.all(styles.map((input) => compileWxss(input)));
   } else {
     await viteWxssBuild();
   }

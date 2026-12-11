@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { WeappDevContext } from "@/config/mergedConfig";
 import { tsLogger } from "@/utils/logger";
 import { getEntryTsFiles } from "@/weapp/ts";
 import { taskManager } from "@/worker/taskManager";
@@ -12,49 +16,61 @@ import { getTsdownConfig } from "./tsdown/tsdownConfig";
  */
 export async function compileTs(input: string) {
   const { build } = await import("tsdown");
-  const start = Date.now();
-
   await build({
     entry: [input],
     ...(await getTsdownConfig({ isIncremental: true })),
   });
-
-  const duration = Date.now() - start;
-  tsLogger.success(`编译 TS 完成 (${duration}ms)`);
 }
 
-// 是否正在编译所有 TS 文件，避免重复编译
-let isBuildAllTs = false;
+let activeTsBuild: Promise<void> | undefined;
 
 /**
  * 编译所有 TS 文件
  */
-export async function compileAllTs(isProd: boolean = false) {
-  if (isBuildAllTs) {
-    return;
+export async function compileAllTs(
+  isProd = false,
+  addedEntries?: string[],
+): Promise<boolean | undefined> {
+  if (activeTsBuild) {
+    if (addedEntries === undefined) return;
+    // 文件变更可能发生在启动编译期间，需要在启动编译结束后再构建一次。
+    await activeTsBuild.catch(() => {});
+    return compileAllTs(isProd, addedEntries);
   }
 
-  const { build } = await import("tsdown");
   const entryTsFiles = getEntryTsFiles();
+  if (addedEntries?.length) {
+    const { cwd } = WeappDevContext.config;
+    const existingEntries = new Set(entryTsFiles.map((file) => resolve(cwd, file)));
+    for (const file of addedEntries) {
+      if (!existingEntries.has(file) && existsSync(file)) {
+        entryTsFiles.push(file);
+      }
+    }
+  }
 
   if (!entryTsFiles || entryTsFiles.length === 0) {
-    return;
+    return false;
   }
 
-  try {
-    isBuildAllTs = true;
-
+  activeTsBuild = (async () => {
+    const { build } = await import("tsdown");
     await build({
       entry: entryTsFiles,
       ...(await getTsdownConfig({
         isProd,
-        // onFirstWatchSuccess: resolveReady,
+        isWatchBuild: addedEntries !== undefined,
       })),
     });
+  })();
 
-    isBuildAllTs = false;
-  } catch {
-    isBuildAllTs = false;
+  try {
+    await activeTsBuild;
+    return true;
+  } catch (error) {
+    if (addedEntries !== undefined) throw error;
+  } finally {
+    activeTsBuild = undefined;
   }
 }
 

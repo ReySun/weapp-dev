@@ -1,12 +1,20 @@
-import path, { relative, resolve } from "node:path";
+import { rm } from "node:fs/promises";
+import path, { resolve } from "node:path";
 
 import { debounce } from "lodash-es";
 import type { Plugin } from "vite";
 
 import { WeappDevContext } from "@/config/mergedConfig";
-import { fsRemove, fsStat } from "@/utils/fs/fs";
 import { isPathInsideSrcRoot, resolveDistPath } from "@/utils/fs/resolveDistPath";
-import { copyLogger, tsLogger, deleteLogger } from "@/utils/logger";
+import {
+  copyLogger,
+  formatLogPath,
+  jsonLogger,
+  tsLogger,
+  watchLogger,
+  wxmlLogger,
+  wxssLogger,
+} from "@/utils/logger";
 import { getWeappFileFinalExtensions } from "@/weapp/platform";
 import { getAllWxmlExts } from "@/weapp/wxml";
 import { WeappCssProcessorList } from "@/weapp/wxss";
@@ -31,7 +39,7 @@ export function vitePluginDevFileWatcher(): Plugin {
       server.watcher.unwatch(`${path.resolve(process.cwd(), "vite.config.ts")}`);
 
       server.watcher.once("ready", () => {
-        console.log("监听就绪...");
+        watchLogger.info("文件监听已就绪");
 
         server.watcher.on("add", (path) => {
           if (!isPathInsideSrcRoot(path)) {
@@ -59,18 +67,55 @@ export function vitePluginDevFileWatcher(): Plugin {
   };
 }
 
+const fileEventLabels = { add: "Added", change: "Modified", unlink: "Deleted" };
+type FileEvent = keyof typeof fileEventLabels;
+
 // 防抖函数映射，以文件路径+事件作为键
+const fileEventDebounceMs = 200;
 const debounceHandlers = new Map<string, ReturnType<typeof debounce>>();
+
+// 文件改名会连续触发 add 和 unlink，合并全量编译，并等待上一轮编译结束。
+const addedTsEntries = new Set<string>();
+const pendingTsChanges = new Set<string>();
+let pendingTsBuild = Promise.resolve();
+const rebuildTs = debounce(() => {
+  const changes = [...pendingTsChanges];
+  pendingTsChanges.clear();
+  pendingTsBuild = pendingTsBuild.then(async () => {
+    const start = Date.now();
+    try {
+      const built = await compileAllTs(false, [...addedTsEntries]);
+      const duration = Date.now() - start;
+      for (const change of changes) {
+        if (built) {
+          tsLogger.success(`${change} · ${duration}ms`);
+        } else {
+          tsLogger.info(`无 TS 入口 · ${change} · ${duration}ms`);
+        }
+      }
+    } catch (error) {
+      tsLogger.error(`重编译失败 · ${changes.join("、")} · ${Date.now() - start}ms`, error);
+    }
+  });
+}, fileEventDebounceMs);
+
+function describeChange(file: string, event: FileEvent) {
+  return `${fileEventLabels[event]} ${formatLogPath(file, WeappDevContext.config.cwd)}`;
+}
+
+function scheduleTsBuild(file: string, event: FileEvent) {
+  pendingTsChanges.add(describeChange(file, event));
+  rebuildTs();
+}
 
 // 获取或创建防抖处理函数
 function getDebounceHandler(
   path: string,
-  event: string,
+  event: FileEvent,
   assetCopyWatcher: ReturnType<typeof createAssetCopyWatcher>,
 ) {
   const key = `${path}:${event}`;
   if (!debounceHandlers.has(key)) {
-    console.log(`${event} -> ${relative(process.cwd(), path)}`);
     debounceHandlers.set(
       key,
       debounce(
@@ -78,13 +123,13 @@ function getDebounceHandler(
           try {
             await handleFileEvent(path, event, assetCopyWatcher);
           } catch (error) {
-            console.error(`处理文件事件失败 ${path}:`, error);
+            watchLogger.error(`处理失败 · ${describeChange(path, event)}`, error);
           } finally {
             // 处理完成后清理防抖函数，避免内存泄漏
             debounceHandlers.delete(key);
           }
         },
-        200,
+        fileEventDebounceMs,
         { leading: false, trailing: true },
       ),
     );
@@ -95,69 +140,108 @@ function getDebounceHandler(
 // 处理文件事件的核心函数
 async function handleFileEvent(
   path: string,
-  event: string,
+  event: FileEvent,
   assetCopyWatcher: ReturnType<typeof createAssetCopyWatcher>,
-) {
+): Promise<void> {
   const fileExt = path.split(".").pop();
   const absolutePath = resolve(WeappDevContext.config.cwd, path);
-  // console.log(`absolutePath: ${absolutePath}, event: ${event}`);
+  const isTs = fileExt === "ts" && !path.endsWith(".d.ts");
+  const isJson = fileExt === "json";
+  const isWxml = getAllWxmlExts().some((ext) => ext === fileExt);
+  const isStyle = WeappCssProcessorList.some((ext) => ext === fileExt);
+  const change = describeChange(path, event);
+  const start = Date.now();
+  const message = () => `${change} · ${Date.now() - start}ms`;
 
-  const handledCopy = await assetCopyWatcher.handle(absolutePath, event);
+  const copyAction = event === "unlink" ? "清理" : "复制";
+  const assetLogger = isJson ? jsonLogger : copyLogger;
+  let handledCopy: boolean;
+  try {
+    handledCopy = await assetCopyWatcher.handle(absolutePath, event);
+  } catch (error) {
+    assetLogger.error(`${copyAction}失败 · ${message()}`, error);
+    return;
+  }
+
+  async function run(
+    logger: Pick<typeof watchLogger, "success" | "error">,
+    action: string,
+    task: () => Promise<boolean | void>,
+  ) {
+    try {
+      if ((await task()) !== false) {
+        logger.success(message());
+      }
+    } catch (error) {
+      logger.error(`${action}失败 · ${message()}`, error);
+    }
+  }
 
   switch (event) {
     case "change":
     case "add":
       if (handledCopy) {
-        copyLogger.success(`${event}: ${path}`);
+        assetLogger.success(message());
         return;
       }
 
       // wxml系列
-      if (fileExt && getAllWxmlExts().includes(fileExt)) {
-        // wxmlLogger.info(`${event}: ${path}`);
-        await transformWxmlFile({ wxmlList: absolutePath, isIncremental: true });
+      if (isWxml) {
+        return run(wxmlLogger, "编译", () =>
+          transformWxmlFile({ wxmlList: absolutePath, isIncremental: true }),
+        );
       }
       // wxss系列
-      else if (fileExt && WeappCssProcessorList.includes(fileExt as any)) {
-        // wxssLogger.info(`${event}: ${path}`);
-        await compileWxss(absolutePath);
+      if (isStyle) {
+        return run(wxssLogger, "编译", () => compileWxss(absolutePath));
       }
       // ts文件
-      else if (path.endsWith(".ts")) {
+      if (isTs) {
         const unbundle = WeappDevContext.config.tsdown?.unbundle ?? false;
         // TODO 优化tsdown，只编译变更的文件
         if (unbundle) {
-          tsLogger.info(`${event}: ${path}`);
-          await compileTs(path);
-        } else {
-          await compileAllTs(false);
+          return run(tsLogger, "编译", () => compileTs(path));
         }
+        if (event === "add") addedTsEntries.add(absolutePath);
+        scheduleTsBuild(absolutePath, event);
+        return;
       }
       // json文件
-      else if (path.endsWith(".json")) {
-        // copyLogger.info(`${event}: ${path}`);
-        // await copyFile(absolutePath);
-        await transformWxmlFile({
-          wxmlList: absolutePath,
-          isIncremental: true,
-          isJsonChanged: true,
-        });
+      if (isJson) {
+        return run(jsonLogger, "同步", () =>
+          transformWxmlFile({
+            wxmlList: absolutePath,
+            isIncremental: true,
+            isJsonChanged: true,
+          }),
+        );
       }
       break;
 
     case "unlink":
+      if (!isTs) {
+        if (handledCopy) {
+          assetLogger.success(message());
+          return;
+        }
+        const templateOrCopyLogger = isWxml ? wxmlLogger : assetLogger;
+        return run(isStyle ? wxssLogger : templateOrCopyLogger, "清理", () =>
+          cleanDistFileOrDirFromSrc(path),
+        );
+      }
+
       if (!handledCopy) {
-        await cleanDistFileOrDirFromSrc(path);
+        try {
+          await cleanDistFileOrDirFromSrc(path);
+        } catch (error) {
+          tsLogger.error(`清理失败 · ${message()}`, error);
+          return;
+        }
       }
 
-      if (path.endsWith(".ts")) {
-        // console.log("重新编译");
-        await compileAllTs(false);
-      } else {
-        deleteLogger.info(`${event}: ${path}`);
-      }
-
-      break;
+      addedTsEntries.delete(absolutePath);
+      scheduleTsBuild(absolutePath, event);
+      return;
   }
 }
 
@@ -168,9 +252,5 @@ async function cleanDistFileOrDirFromSrc(srcPath: string) {
     .replace(/\.ts$/, ".js")
     .replace(new RegExp(`\\.(${WeappCssProcessorList.join("|")})$`), `.${finalWxssExt}`);
 
-  const stat = await fsStat(distPath);
-  if (!stat) return;
-
-  await fsRemove(distPath);
-  // console.log(`清理${stat.isFile() ? "文件" : "目录"} ${distPath}`);
+  await rm(distPath, { force: true, recursive: true });
 }

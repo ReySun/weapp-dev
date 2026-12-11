@@ -20,10 +20,16 @@ let isFirstWatchSuccess = true;
 export async function getTsdownConfig(params?: {
   isProd?: boolean;
   isIncremental?: boolean;
+  isWatchBuild?: boolean;
   onFirstWatchSuccess?: (...args: any[]) => any;
 }): Promise<InlineConfig> {
   const { config } = WeappDevContext;
-  const { isProd = false, isIncremental = false, onFirstWatchSuccess } = params || {};
+  const {
+    isProd = false,
+    isIncremental = false,
+    isWatchBuild = false,
+    onFirstWatchSuccess,
+  } = params || {};
 
   const unbundle = config.tsdown?.unbundle ?? false;
 
@@ -80,7 +86,9 @@ export async function getTsdownConfig(params?: {
             await copyDistNodeModules();
             await deleteDistNodeModules();
           }
-        } catch {}
+        } catch (error) {
+          if (isIncremental || isWatchBuild) throw error;
+        }
       },
     },
     async onSuccess() {
@@ -97,8 +105,8 @@ export async function getTsdownConfig(params?: {
 
       const buildStartTime = getBuildStartTime();
       if (buildStartTime) {
-        if (buildStartTime && !isFirstWatchSuccess) {
-          tsLogger.success(`TS编译完成 (${Date.now() - buildStartTime}ms)`);
+        if (!isIncremental && !isWatchBuild && !isFirstWatchSuccess) {
+          tsLogger.success(`全量编译完成 (${Date.now() - buildStartTime}ms)`);
         }
         resetBuildCollectedCache();
       }
