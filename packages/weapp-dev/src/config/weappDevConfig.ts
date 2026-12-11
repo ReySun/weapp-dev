@@ -5,46 +5,8 @@ import type { CopyOptions, CopyOptionsFn } from "@/compiler/copy/copy";
 import type { WeappPlatform } from "@/weapp/platform";
 
 import type { WeappDevComponentsConfig } from "./componentResolver";
+import type { WeappDevCopyEntry } from "@/compiler/copy/pathRewrite";
 
-/**
- * 静态资源 CDN 配置
- *
- * 将小程序包内静态资源外置到 CDN，减少包体积。
- *
- * 注意：启用该配置后，weapp.copy 中应尽量避免手动配置复制该目录下的文件，
- * 框架会自动处理资源复制逻辑（仅在未启用 CDN 替换时复制到 dist）。
- *
- * 若启用了 dev.enabled，开发时使用 Vite 本地服务提供资源，优先使用ip4，其次是localhost。
- * 手机真机预览时，需开启电脑代理并让手机连接代理才能访问cdn的静态资源地址
- * 否则应禁用 dev.enabled 并配置 url，让开发环境也走线上/测试环境 CDN 地址。
- */
-export interface WeappDevCdnConfig {
-  /**
-   * 需要外置的静态资源目录，不需要写 `/` 前缀
-   * @example ['assets', 'static']
-   */
-  dirs: string[];
-  /**
-   * 生产环境 CDN 地址前缀
-   * @example 'https://cdn.example.com'
-   */
-  url: string;
-  /**
-   * 开发环境配置
-   */
-  dev?: {
-    /**
-     * 是否启用开发环境路径替换
-     * @default false
-     */
-    enabled?: boolean;
-    /**
-     * 自定义开发前缀，默认使用 viteDevServer 地址
-     * @example 'http://localhost:3000'
-     */
-    prefix?: string;
-  };
-}
 
 type WeappTwConfig = Parameters<typeof createContext>[0];
 export type WeappDevTwConfig = WeappTwConfig & {
@@ -126,25 +88,26 @@ export interface WeappDevConfig {
   format?: "esm" | "cjs";
 
   /**
-   * Copy files to another directory.
+   * 静态资源复制配置。
    *
-   * 复制文件配置，配置与tsdown的copy配置一致，与tsdown不同的是，开发环境会监听文件新增之后如果满足条件则增量复制
+   * source 为 srcRoot 下的目录路径（含嵌套目录，不支持 glob），输出位置固定为
+   * outDir 下相同相对路径、保持目录层级。mode 决定资源处置方式：
+   * - "local"（默认）：复制进 dist，代码路径不改写
+   * - "server"：代码中的 `/{source}/...` 路径改写为 vite dev server 地址，跳过复制
+   * - http(s) 前缀：改写为 前缀 + 完整代码路径（层级与 src 一致），跳过复制
    *
-   * 注意：js/wxs/json内部已处理，配置copy复制文件时应当忽略该类文件
+   * js/wxs/json/wxss 内部已处理，无需在此配置。
    *
-   * https://tsdown.dev/options/config-file
    * @example
    * ```ts
-   * [
-   *   'src/assets',
-   *   'src/env.d.ts',
-   *   'src/styles/**\/*.css',
-   *   { from: 'src/assets', to: 'dist/assets' },
-   *   { from: 'src/styles/**\/*.css', to: 'dist', flatten: true },
+   * const isProd = process.env.NODE_ENV === "production";
+   * copy: [
+   *   'assets/tabbar',                       // 纯复制
+   *   { source: 'assets/cdn', mode: isProd ? 'https://cdn.example.com/my-project' : 'server' },
    * ]
    * ```
    */
-  copy?: CopyOptions | CopyOptionsFn;
+  copy?: Array<string | WeappDevCopyEntry> | CopyOptionsFn;
 
   /**
    * weapp-tailwindcss配置。如果你使用tw的话，可以自定义它
@@ -156,11 +119,6 @@ export interface WeappDevConfig {
   weappTwConfig?: WeappDevTwConfig;
 
   npm?: WeappDevNpmConfig;
-
-  /**
-   * 静态资源 CDN 配置
-   */
-  cdn?: WeappDevCdnConfig;
 
   /**
    * 组件自动注册配置

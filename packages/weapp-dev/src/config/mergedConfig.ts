@@ -1,7 +1,7 @@
 import { merge } from "lodash-es";
 import type { UserConfig as ViteUserConfig, ViteDevServer } from "vite";
 
-import type { ResolvedWeappDevConfig } from "@/config/weappDevConfig";
+import type { ResolvedWeappDevConfig, WeappDevConfig } from "@/config/weappDevConfig";
 import { DefaultWeappDevConfig } from "@/config/weappDevConfig";
 import type { WeappTwContext } from "@/types/weapp-tw";
 import { isDirectory } from "@/utils/fs/isDirectory";
@@ -33,8 +33,41 @@ export const initWeappDevContext = async () => {
   // vite 配置
   WeappDevContext.viteConfig = viteConfigFile?.config || {};
 
-  // 合并 WeappDev 配置
-  WeappDevContext.config = merge({}, DefaultWeappDevConfig, viteConfigFile?.config.weapp || {});
+ // 合并 WeappDev 配置
+  const userWeappConfig = (viteConfigFile?.config.weapp || {}) as Record<string, any>;
+
+  // 旧 cdn 字段已移除，fail fast 并给出迁移示例
+  if ("cdn" in userWeappConfig && userWeappConfig.cdn !== undefined) {
+    throw new Error(
+      `[weapp-dev] weapp.cdn 配置已移除，请迁移到 weapp.copy：\n\n` +
+        `  // 旧配置\n` +
+        `  cdn: { dirs: ["assets"], url: "https://cdn.example.com" }\n\n` +
+        `  // 新配置\n` +
+        `  copy: [{ source: "assets", mode: "https://cdn.example.com" }]\n`,
+    );
+  }
+
+  WeappDevContext.config = merge({}, DefaultWeappDevConfig, userWeappConfig as WeappDevConfig);
+
+  // copy 旧字段（from/pathRewrite/rename/verbose）不再支持，fail fast 提示迁移
+  const copyList = Array.isArray(userWeappConfig.copy) ? userWeappConfig.copy : [];
+  for (const entry of copyList) {
+    if (typeof entry === "object" && entry !== null) {
+      if ("from" in entry || "pathRewrite" in entry) {
+        throw new Error(
+          `[weapp-dev] copy 配置已简化：from/to/flatten/pathRewrite 已移除，请迁移为 source + mode：\n\n` +
+            `  // 旧配置\n` +
+            `  { from: "src/assets/cdn", to: "dist/assets/cdn",\n` +
+            `    pathRewrite: { find: "/assets/cdn", replacement: "server" } }\n\n` +
+            `  // 新配置\n` +
+            `  { source: "assets/cdn", mode: "server" }\n`,
+        );
+      }
+      if ("rename" in entry || "verbose" in entry) {
+        console.warn(`[weapp-dev] copy 配置不再支持 rename / verbose，相关配置将被忽略`);
+      }
+    }
+  }
 
   // 处理src: 如果用户配置的srcRoot是默认值"src"，但项目根目录下没有"src"文件夹而有"miniprogram"文件夹，则自动切换srcRoot为"miniprogram"
   if (WeappDevContext.config.srcRoot === "src" && !isDirectory(resolve("src"))) {
@@ -46,13 +79,6 @@ export const initWeappDevContext = async () => {
   }
 
   WeappDevContext.config.cloudfunctionRoot = resolveCloudfunctionRoot();
-
-  // 归一化 cdn.dirs，确保均以 "/" 开头
-  if (WeappDevContext.config.cdn?.dirs) {
-    WeappDevContext.config.cdn.dirs = WeappDevContext.config.cdn.dirs.map((d) =>
-      d.startsWith("/") ? d : `/${d}`,
-    );
-  }
 
   // 初始化 weapp tailwindcss 上下文
   if (isTailwindcssEnabled()) {

@@ -12,24 +12,25 @@ export default defineConfig({
       enable: false,
     },
     /**
-     * 静态资源 CDN 配置
+     * 静态资源路径重写配置
      *
-     * 将小程序包内静态资源外置到 CDN，减少主包体积。
+     * 将代码中对 /assets/... 的引用改写为 CDN 或本地 dev server 地址，
+     * 减少主包体积。改写结果 = mode 前缀 + 完整代码路径（层级与 src 一致）。
      *
-     * 注意：启用后，weapp.copy 中应尽量避免手动配置复制该目录下的文件，
-     * 框架会自动处理资源复制逻辑（仅在未启用 CDN 替换时复制到 dist）。
+     * - mode: "local"（默认）会原样复制到 dist/assets
+     * - mode: "server" 会改写为 dev server 地址并跳过复制（build 时自动降级为复制）
+     * - mode: "https://..." 会改写为 CDN 地址并跳过复制，
+     *   生产构建时额外输出 cdn-manifest.json 供上传
      *
-     * 若启用了 dev.enabled，开发时使用 Vite 本地服务提供资源。
-     * 手机真机预览时，需开启电脑代理并让手机连接代理才能访问 localhost；
-     * 否则应禁用 dev.enabled 并配置 url，让开发环境也走线上 CDN。
+     * 手机真机预览时，若使用 "server" 需与电脑处于同一局域网，
+     * 否则建议开发和生产都走线上 CDN。
      */
-    cdn: {
-      dirs: ["assets"],
-      url: "https://cdn.example.com",
-      dev: {
-        enabled: true,
+    copy: [
+      {
+        source: "assets",
+        mode: "server",
       },
-    },
+    ],
     weappTwConfig: {
       logLevel: "silent",
       rem2rpx: true,

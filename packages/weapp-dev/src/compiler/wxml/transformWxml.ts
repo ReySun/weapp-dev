@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { WeappPageComponentJson } from "@weapp-dev/miniprogram-json-schema";
 import { globSync } from "tinyglobby";
 
-import { getAssetPrefix, replaceAssetPaths } from "@/compiler/replace";
+import { getDevServerUrlOrUndefined, replaceAssetPaths } from "@/compiler/replace";
 import { compileAppWxss } from "@/compiler/wxss/compileWxss";
 import { isIncludeAllClassList } from "@/compiler/wxss/globalClassCache";
 import { WeappDevContext } from "@/config/mergedConfig";
@@ -20,6 +20,7 @@ import { getAllWxmlGlobPattern } from "@/weapp/wxml";
 import { copySrcFileToDist } from "../copy/copySrcFileToDist";
 import { isWxmlFileChanged, wxmlFileChangedInfo, setWxmlCache } from "./cache";
 import { getComponentRegistry } from "./componentRegistry";
+import { normalizeCopyEntries } from "../copy/pathRewrite";
 
 /**
  * 转换所有 WXML 文件
@@ -73,6 +74,14 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
     return false;
   }
 
+  // 替换资源路径（copy[].mode 非 local 的条目）
+  const copyEntries = await normalizeCopyEntries(
+    WeappDevContext.config.copy,
+    WeappDevContext.config.cwd,
+    WeappDevContext.config.srcRoot,
+    WeappDevContext.config.outDir,
+  );
+
   if (weappTwConfig.enable && !wxmlCtx) {
     const { createContext } = await import("weapp-tailwindcss/core");
     wxmlCtx = createContext({
@@ -98,8 +107,9 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
         throw error;
       }
 
-      // 文件未修改，直接跳过
-      if (!isJsonChanged && !isWxmlFileChanged(wxmlFile, content)) {
+      const distPath = resolveDistPath(wxmlFile);
+      // 文件移走后再移回时，内容缓存可能还在，但产物已经被清理。
+      if (!isJsonChanged && !isWxmlFileChanged(wxmlFile, content) && existsSync(distPath)) {
         continue;
       }
 
@@ -131,22 +141,15 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
         });
       }
 
-      // 替换资源路径
-      const { cdn } = WeappDevContext.config;
-      if (cdn) {
-        const prefix = getAssetPrefix(isProd);
-        if (prefix) {
-          transformed = replaceAssetPaths({
-            content: transformed,
-            fileType: "wxml",
-            dirs: cdn.dirs,
-            prefix,
-          });
-        }
+      // 替换资源路径（copy[].mode 非 local 的条目）
+      if (copyEntries.length) {
+        transformed = replaceAssetPaths({
+          content: transformed,
+          fileType: "wxml",
+          entries: copyEntries,
+          serverUrl: getDevServerUrlOrUndefined(),
+        });
       }
-
-      // 生成对应的 dist 文件路径
-      const distPath = resolveDistPath(wxmlFile);
 
       // 创建目录
       const distDir = dirname(distPath);

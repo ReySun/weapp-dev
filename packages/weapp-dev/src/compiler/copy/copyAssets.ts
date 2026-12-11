@@ -1,52 +1,107 @@
-import { rm } from "node:fs/promises";
-import { resolve, sep } from "node:path";
+import { rm, writeFile } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
 
+import type { NormalizedCopyEntry } from "@/compiler/copy/pathRewrite";
+import { isCopyable, normalizeCopyEntries } from "@/compiler/copy/pathRewrite";
 import { WeappDevContext } from "@/config/mergedConfig";
 import { fsCopy } from "@/utils/fs/fs";
 
-import { copy, resolveCopyEntries } from "./copy";
+import { copy, resolveCopyEntries, type TsdownCopyEntry } from "./copy";
 
-async function resolveAssetCopyEntries() {
+/**
+ * 把当前环境需要复制的 entry 还原为 tsdown copy 条目。
+ * http mode 始终跳过；"server" mode 在无 dev server（build）时降级为复制。
+ */
+export function getCopyableEntries(
+  entries: NormalizedCopyEntry[],
+  devServerReady: boolean,
+): TsdownCopyEntry[] {
+  return entries
+    .filter((entry) => isCopyable(entry, devServerReady))
+    .map((entry) => ({
+      from: entry.from,
+      to: entry.to,
+      flatten: entry.flatten,
+    }));
+}
+
+export async function getMatchedCopyEntry(filepath: string, devServerReady: boolean) {
   const { config } = WeappDevContext;
-  const [inner, custom] = await Promise.all([
-    resolveCopyEntries({ ...config, copy: getInnerCopyEntry() }),
-    resolveCopyEntries(config),
-  ]);
-  return [...inner, ...custom].map(({ from, to }) => ({ from, to: resolve(config.cwd, to) }));
+  const entries = await normalizeCopyEntries(
+    config.copy,
+    config.cwd,
+    config.srcRoot,
+    config.outDir,
+  );
+  const copyable = getCopyableEntries(entries, devServerReady);
+
+  const resolvedCopyEntryList = await resolveCopyEntries(copyable);
+  const innerCopyEntryList = await resolveCopyEntries(getInnerCopyEntry());
+
+  const matchedCopy = [...resolvedCopyEntryList, ...innerCopyEntryList].find(
+    (item) => item.from === resolve(config.cwd, filepath),
+  );
+  return matchedCopy ? { ...matchedCopy, to: config.outDir } : null;
+}
+
+/**
+ * 获取内部 copy entry（js/wxs/json/wxss 的自动复制，与用户 copy 正交）
+ */
+export function getInnerCopyEntry(): TsdownCopyEntry[] {
+  const { srcRoot, outDir } = WeappDevContext.config;
+
+  return [
+    {
+      from: [`${srcRoot}/**/*.{wxs,js,wxss}`, `${srcRoot}/*.json`],
+      to: `${outDir}`,
+      flatten: false,
+    },
+  ];
+}
+
+export async function copyAssets() {
+  return copy(getInnerCopyEntry());
 }
 
 export function createAssetCopyWatcher() {
+  const { cwd, copy: copyConfig, srcRoot, outDir } = WeappDevContext.config;
+  const innerEntries = getInnerCopyEntry();
   const targetsBySource = new Map<string, Set<string>>();
   const sourceByTarget = new Map<string, string>();
   const pathKey = (file: string) => (sep === "\\" ? file.toLowerCase() : file);
 
-  function recordCopy(source: string, target: string) {
-    const key = pathKey(source);
-    const targets = targetsBySource.get(key) ?? new Set<string>();
-    targets.add(target);
-    targetsBySource.set(key, targets);
-    sourceByTarget.set(pathKey(target), key);
+  async function resolveWatchEntries() {
+    const entries = await normalizeCopyEntries(copyConfig, cwd, srcRoot, outDir);
+    // configureServer 执行时 Vite 还没有监听端口，但 watcher 始终用于 dev。
+    return resolveCopyEntries([...innerEntries, ...getCopyableEntries(entries, true)]);
   }
 
-  // 保留启动时的 glob 匹配结果，源文件删除后就无法重新匹配。
-  const ready = resolveAssetCopyEntries().then((entries) => {
-    for (const { from, to } of entries) recordCopy(from, to);
+  function recordCopy(sourceKey: string, target: string) {
+    const targets = targetsBySource.get(sourceKey) ?? new Set<string>();
+    targets.add(target);
+    targetsBySource.set(sourceKey, targets);
+    sourceByTarget.set(pathKey(target), sourceKey);
+  }
+
+  // 缓存启动时的目标路径，方便在源文件被删除后清理。
+  const ready = resolveWatchEntries().then((entries) => {
+    for (const { from, to } of entries) recordCopy(pathKey(from), to);
   });
   let pending = ready;
 
   return {
     ready,
-    handle(source: string, event: string): Promise<boolean> {
-      // 同一目标可能被移动前后的两个源文件共享，按顺序更新复制记录。
+    handle(file: string, event: "add" | "change" | "unlink"): Promise<boolean> {
+      const source = resolve(cwd, file);
+      const key = pathKey(source);
       const result = pending.then(async () => {
-        const key = pathKey(source);
         if (event === "unlink") {
           const targets = targetsBySource.get(key);
           if (!targets) return false;
           for (const target of targets) {
             const targetKey = pathKey(target);
             if (sourceByTarget.get(targetKey) === key) {
-              await rm(target, { force: true, recursive: true });
+              await rm(target, { force: true });
               sourceByTarget.delete(targetKey);
             }
           }
@@ -54,14 +109,16 @@ export function createAssetCopyWatcher() {
           return true;
         }
 
-        const entries = (await resolveAssetCopyEntries()).filter(
-          ({ from }) => pathKey(from) === key,
+        const targets = new Set(
+          (await resolveWatchEntries())
+            .filter(({ from }) => pathKey(from) === key)
+            .map(({ to }) => to),
         );
-        for (const target of new Set(entries.map(({ to }) => to))) {
+        for (const target of targets) {
           await fsCopy(source, target);
-          recordCopy(source, target);
+          recordCopy(key, target);
         }
-        return entries.length > 0;
+        return targets.size > 0;
       });
       pending = result.then(
         () => {},
@@ -72,43 +129,44 @@ export function createAssetCopyWatcher() {
   };
 }
 
+export interface CdnManifestItem {
+  /** 相对 cwd 的本地文件路径 */
+  local: string;
+  /** CDN 上的对象 key（find 前缀 + 相对层级） */
+  key: string;
+  /** 完整访问 URL */
+  url: string;
+}
+
 /**
- * 获取内部 copy entry
- * @returns
+ * 把外置（http mode）entry 的文件写入 <outDir>/../cdn-manifest.json。
+ * 仅供 prod build 调用；server/无 http entry 时不产出。
  */
-export function getInnerCopyEntry() {
-  const { srcRoot, outDir, cdn } = WeappDevContext.config;
+export async function writeCdnManifest(
+  entries: NormalizedCopyEntry[],
+  cwd: string,
+  outDir: string,
+): Promise<void> {
+  const items: CdnManifestItem[] = [];
 
-  const entries = [
-    {
-      from: [`${srcRoot}/**/*.{wxs,js,wxss}`, `${srcRoot}/*.json`],
-      to: `${outDir}`,
-      flatten: false,
-    },
-  ];
+  for (const entry of entries) {
+    if (entry.replacement.kind !== "http") continue;
+    const base = entry.replacement.url;
 
-  // 当 CDN 未生效时，自动复制 cdn.dirs 下的资源到 dist
-  // 规则：只要 dev.enabled 或 url 任一启用，路径会被替换为远程地址，无需本地文件
-  if (cdn?.dirs) {
-    const shouldCopy = !(cdn.dev?.enabled || cdn.url);
-    if (shouldCopy) {
-      for (const dir of cdn.dirs) {
-        const normalizedDir = dir.replace(/^\/+/, "");
-        entries.push({
-          from: [`${srcRoot}/${normalizedDir}/**/*`],
-          to: outDir,
-          flatten: false,
-        });
-      }
+    for (const file of entry.from) {
+      // file 为 cwd 相对路径，形如 src/assets/cdn/x.png；去掉首段（srcRoot）后得到代码路径
+      const local = relative(cwd, resolve(cwd, file)).split(sep).join("/");
+      const key = local.split("/").slice(1).join("/");
+      items.push({
+        local,
+        key,
+        url: `${base}/${key}`,
+      });
     }
   }
 
-  return entries;
-}
+  if (!items.length) return;
 
-export async function copyAssets() {
-  return copy({
-    ...WeappDevContext.config,
-    copy: getInnerCopyEntry(),
-  });
+  const manifestPath = resolve(cwd, outDir, "..", "cdn-manifest.json");
+  await writeFile(manifestPath, JSON.stringify(items, null, 2));
 }

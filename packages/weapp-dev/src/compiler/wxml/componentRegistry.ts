@@ -28,7 +28,7 @@ export class ComponentRegistry {
       // 默认配置：本地目录 + Vant + TDesign
       this.resolvers = [...LocalComponentsResolver(), VantResolver(), TDesignResolver()];
     } else {
-      this.resolvers = config;
+      this.resolvers = config.flat();
     }
 
     // 扫描本地组件目录

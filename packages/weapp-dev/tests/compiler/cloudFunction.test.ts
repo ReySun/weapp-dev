@@ -66,19 +66,17 @@ test("rebuilds added, changed and deleted cloud entries through the Vite watcher
   WeappDevContext.config = { ...previousConfig, cwd, cloudfunctionRoot: "cloud" };
   let server: Awaited<ReturnType<typeof createServer>> | undefined;
   try {
-    mkdirSync(functionDir, { recursive: true });
-    writeFileSync(packageFile, '{"main":"index.js"}');
     writeFileSync(sharedFile, 'export const value = "first";');
     server = await createServer({
-      root: join(cwd, "cloud"),
+      root: cwd,
       configFile: false,
       plugins: [vitePluginDevFileWatcher()],
-      server: { hmr: false, middlewareMode: true },
+      server: { hmr: false, ws: false, middlewareMode: true },
     });
-    await vi.waitFor(() =>
-      expect(server?.watcher.getWatched()[functionDir]).toContain("package.json"),
-    );
+    await vi.waitFor(() => expect(server?.watcher.getWatched()[cwd]).toContain("shared.ts"));
 
+    mkdirSync(functionDir, { recursive: true });
+    writeFileSync(packageFile, '{"main":"index.js"}');
     writeFileSync(input, 'export { value } from "../../shared";');
     await vi.waitFor(() => expect(readFileSync(output, "utf8")).toContain('"first"'), {
       timeout: 5000,

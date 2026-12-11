@@ -44,35 +44,21 @@ export function vitePluginDevFileWatcher(): Plugin {
       server.watcher.unwatch(`${path.resolve(process.cwd(), WeappDevContext.config.outDir)}/**`);
       server.watcher.unwatch(`${path.resolve(process.cwd(), "vite.config.ts")}`);
 
-      server.watcher.once("ready", () => {
-        watchLogger.info("文件监听已就绪");
-
-        server.watcher.on("add", (path) => {
-          if (cloudWatcher?.handleFile(path, "add")) return;
-          if (!isPathInsideSrcRoot(path)) {
-            return;
-          }
-          getDebounceHandler(path, "add", assetCopyWatcher)();
-        });
-        server.watcher.on("change", (path) => {
-          if (cloudWatcher?.handleFile(path, "change")) return;
-          // src 外部、项目内的 TS 依赖，后续会注册到 vite watcher
-          // src外的非ts文件变化直接跳过
-          if (!path.endsWith(".ts") && !isPathInsideSrcRoot(path)) {
-            return;
-          }
-          getDebounceHandler(path, "change", assetCopyWatcher)();
-        });
-        server.watcher.on("unlink", (path) => {
-          if (cloudWatcher?.handleFile(path, "unlink")) return;
-          if (!isPathInsideSrcRoot(path)) {
-            return;
-          }
-          getDebounceHandler(path, "unlink", assetCopyWatcher)();
-        });
-      });
       const cloudWatcher = createCloudFunctionWatcher(server.watcher);
       stopCloudWatcher = cloudWatcher?.cancel;
+      server.watcher.once("ready", () => {
+        watchLogger.info("文件监听已就绪");
+      });
+
+      // Vite 可能在 configureServer 前发出 ready，并默认跳过初始文件的 add 事件。
+      for (const event of ["add", "change", "unlink"] as const) {
+        server.watcher.on(event, (file) => {
+          if (cloudWatcher?.handleFile(file, event)) return;
+          // src 外的项目依赖只有 TS 修改事件进入小程序编译流程。
+          if (!isPathInsideSrcRoot(file) && !(event === "change" && file.endsWith(".ts"))) return;
+          getDebounceHandler(file, event, assetCopyWatcher)();
+        });
+      }
       await assetCopyWatcher.ready;
     },
     closeBundle() {

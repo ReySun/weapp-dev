@@ -8,77 +8,38 @@ import type { WeappDevConfig } from "@/config/weappDevConfig";
 import type { Awaitable } from "@/types/utils";
 import { toArray } from "@/utils/array/toArray";
 import { fsCopy } from "@/utils/fs/fs";
-import { copyLogger } from "@/utils/logger";
 
-export interface CopyEntry {
-  /**
-   * Source path or glob pattern.
-   */
+import type { WeappDevCopyEntry } from "./pathRewrite";
+
+/** 传给 tsdown copy 的条目（from/to 为 cwd 相对路径） */
+export interface TsdownCopyEntry {
   from: string | string[];
-  /**
-   * Destination path.
-   * If not specified, defaults to the output directory ("outDir").
-   */
-  to?: string;
-  /**
-   * Whether to flatten the copied files (not preserving directory structure).
-   *
-   * @default true
-   */
-  flatten?: boolean;
-  /**
-   * Output copied items to console.
-   * @default false
-   */
-  verbose?: boolean;
-  /**
-   * Change destination file or folder name.
-   */
-  rename?: string | ((name: string, extension: string, fullPath: string) => string);
+  to: string;
+  flatten: boolean;
 }
-export type CopyOptions = Array<string | CopyEntry>;
+
+export type CopyOptions = Array<string | WeappDevCopyEntry>;
 export type CopyOptionsFn = (options: WeappDevConfig) => Awaitable<CopyOptions>;
 
-type ResolvedCopyEntry = CopyEntry & { from: string; to: string };
-
-export async function copy(options: WeappDevConfig): Promise<void> {
-  const cwd = options.cwd || process.cwd();
-  options.cwd = cwd;
-  if (!options.copy) return;
-
-  const resolved = await resolveCopyEntries(options);
-  await Promise.all(
-    resolved.map(({ from, to, verbose }) => {
-      if (verbose) {
-        copyLogger.info(
-          `Copying files from ${path.relative(cwd, from)} to ${path.relative(cwd, to)}`,
-        );
-      }
-      return fsCopy(from, to);
-    }),
-  );
+/**
+ * 执行复制：接收 tsdown copy 条目（由 copyAssets 从 copy 配置派生）。
+ */
+export async function copy(copyEntries: TsdownCopyEntry[]): Promise<void> {
+  if (!copyEntries.length) return;
+  const resolved = await resolveCopyEntries(copyEntries);
+  await Promise.all(resolved.map(({ from, to }) => fsCopy(from, to)));
 }
 
-export async function resolveCopyEntries(options: WeappDevConfig): Promise<ResolvedCopyEntry[]> {
-  const cwd = options.cwd || process.cwd();
-  const outDir = options.outDir || "dist";
-  options.cwd = cwd;
-
-  const copy = toArray(
-    typeof options.copy === "function" ? await options.copy(options) : options.copy,
-  );
-  if (!copy.length) return [];
-
+export async function resolveCopyEntries(
+  copyEntries: TsdownCopyEntry[],
+): Promise<Array<{ from: string; to: string }>> {
+  const cwd = process.cwd();
   const resolved = (
     await Promise.all(
-      copy.map(async (entry) => {
-        if (typeof entry === "string") {
-          entry = { from: [entry] };
-        }
+      copyEntries.map(async (entry) => {
         let from = toArray(entry.from);
 
-        const isGlob = from.some((f) => isDynamicPattern(f));
-        if (isGlob) {
+        if (from.some((f) => isDynamicPattern(f))) {
           from = await glob(from, {
             cwd,
             onlyFiles: true,
@@ -86,42 +47,32 @@ export async function resolveCopyEntries(options: WeappDevConfig): Promise<Resol
           });
         }
 
-        return from.map((file) => resolveCopyEntry({ ...entry, from: file }, cwd, outDir));
+        return from.map((file) => resolveCopyEntry({ ...entry, from: file }, cwd));
       }),
     )
   ).flat();
-
-  if (!resolved.length) {
-    // copyLogger.warn(`No files matched for copying.`);
-  }
 
   return resolved;
 }
 
 // https://github.com/vladshcherbin/rollup-plugin-copy/blob/master/src/index.js
 // MIT License
+//
+// flatten=false 时：to 为根输出目录，dest = <to>/<from 相对路径去掉首段>/文件名。
+// 例如 from=src/assets/cdn/logo.png、to=dist → dist/assets/cdn/logo.png，
+// 即 srcRoot 下的目录结构原样保留到 outDir。
 export function resolveCopyEntry(
-  entry: CopyEntry & { from: string },
+  entry: TsdownCopyEntry & { from: string },
   cwd: string,
-  outDir: string,
-): CopyEntry & { from: string; to: string } {
-  const { flatten = true, rename } = entry;
+): { from: string; to: string } {
+  const { flatten } = entry;
   const from = path.resolve(cwd, entry.from);
-  const to = entry.to ? path.resolve(cwd, entry.to) : outDir;
+  const to = path.resolve(cwd, entry.to);
 
   const { base, dir } = path.parse(path.relative(cwd, from));
-  const firstSeparator = dir.indexOf(path.sep);
-  const destFolder =
-    flatten || firstSeparator === -1 ? to : path.join(to, dir.slice(firstSeparator + 1));
-  const dest = path.join(destFolder, rename ? renameTarget(base, rename, from) : base);
+  const destFolder = flatten || (!flatten && !dir) ? to : dir.replace(dir.split(path.sep)[0], to);
+  const dest = path.join(destFolder, base);
 
-  return { ...entry, from, to: dest };
+  return { from, to: dest };
 }
 
-function renameTarget(target: string, rename: NonNullable<CopyEntry["rename"]>, src: string) {
-  const parsedPath = path.parse(target);
-
-  return typeof rename === "string"
-    ? rename
-    : rename(parsedPath.name, parsedPath.ext.replace(".", ""), src);
-}

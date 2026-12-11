@@ -59,10 +59,12 @@ export type WeappDevComponentsConfigItem = WeappDevComponentResolver | WeappDevC
  * components 配置
  *
  * - 'auto'：默认值，等效于 [LocalComponentsResolver(), VantResolver(), TDesignResolver()]
- * - 数组：自定义 resolver 列表
+ * - 数组：自定义 resolver 列表。允许嵌套数组（如直接放入 LocalComponentsResolver(['a', 'b'])
+ *   的返回值），构造时会拍平
  */
-export type WeappDevComponentsConfig = "auto" | WeappDevComponentsConfigItem[];
-
+export type WeappDevComponentsConfig =
+  | "auto"
+  | (WeappDevComponentsConfigItem | WeappDevComponentsConfigItem[])[];
 /**
  * 本地组件目录扫描 resolver
  *

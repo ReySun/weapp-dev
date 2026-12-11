@@ -17,15 +17,21 @@ export async function createViteDevServer() {
   const server = await createServer(buildConfig);
   await server.listen();
 
-  // 打印 CDN dev 资源地址
-  const { cdn } = WeappDevContext.config;
-  if (cdn?.dev?.enabled) {
-    const url = getDevServerUrl(server);
-    if (url) {
-      const base = url.replace(/\/+$/, "");
-      for (const d of cdn.dirs) {
-        const dir = d.replace(/^\/+/, "");
-        console.info(`[weapp-dev] 静态资源地址: ${base}/${dir}`);
+  // 打印 "server" mode 的资源地址
+  const { copy: copyConfig, cwd, srcRoot, outDir } = WeappDevContext.config;
+  const { normalizeCopyEntries } = await import("@/compiler/copy/pathRewrite");
+  const entries = await normalizeCopyEntries(
+    copyConfig,
+    cwd || process.cwd(),
+    srcRoot,
+    outDir,
+  );
+  const url = getDevServerUrl(server);
+  if (url) {
+    const base = url.replace(/\/+$/, "");
+    for (const entry of entries) {
+      if (entry.replacement.kind === "server" && typeof entry.find === "string") {
+        console.info(`[weapp-dev] 静态资源地址: ${base}${entry.find.replace(/\/+$/, "")}`);
       }
     }
   }

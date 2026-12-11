@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 
 import type { Plugin } from "vite";
 
+import {
+  normalizeCopyEntries,
+  type NormalizedCopyEntry,
+} from "@/compiler/copy/pathRewrite";
 import { WeappDevContext } from "@/config/mergedConfig";
 import { WeappCssProcessorList } from "@/weapp/wxss";
 
-import { getAssetPrefix } from "./getAssetPrefix";
+import { getDevServerUrlOrUndefined } from "./getAssetPrefix";
 import { replaceAssetPaths } from "./replaceAssetPaths";
 
 const mimeTypes: Record<string, string> = {
@@ -30,43 +34,59 @@ function getMimeType(path: string): string {
 }
 
 /**
- * Vite 插件：替换 WXSS/JS 中的资源路径，dev 模式下 serve 本地资源
+ * Vite 插件：替换 WXSS/JS 中的资源路径，dev 模式下为 "server" mode entry serve 本地资源
  */
 export function vitePluginReplaceAssetPaths(isProd: boolean): Plugin {
-  const { cdn, srcRoot, cwd } = WeappDevContext.config;
-
-  if (!cdn) {
-    return { name: "weapp-dev:replace-asset-pass" };
-  }
-
-  const dirs = cdn.dirs;
-  const prefix = getAssetPrefix(isProd);
+  const entriesCache: { current?: NormalizedCopyEntry[] } = {};
+  const { copy: copyConfig, cwd, srcRoot, outDir } = WeappDevContext.config;
 
   return {
     name: "weapp-dev:replace-asset-paths",
 
+    async buildStart() {
+      entriesCache.current = await normalizeCopyEntries(
+        copyConfig,
+        cwd || process.cwd(),
+        srcRoot,
+        outDir,
+      );
+    },
+
     transform(code, id) {
-      if (!prefix) return null;
+      const entries = entriesCache.current || [];
+      if (!entries.length) return null;
       if (id.includes("node_modules")) return null;
 
       const isStyle = WeappCssProcessorList.some((ext) => id.endsWith(ext));
       if (isStyle) {
-        const newCode = replaceAssetPaths({ content: code, fileType: "wxss", dirs, prefix });
+        const newCode = replaceAssetPaths({
+          content: code,
+          fileType: "wxss",
+          entries,
+          serverUrl: getDevServerUrlOrUndefined(),
+        });
         return newCode === code ? null : { code: newCode, map: null };
       }
 
       return null;
     },
 
-    renderChunk(code, _chunk) {
-      if (!prefix) return null;
+    renderChunk(code) {
+      const entries = entriesCache.current || [];
+      if (!entries.length) return null;
 
-      const newCode = replaceAssetPaths({ content: code, fileType: "js", dirs, prefix });
+      const newCode = replaceAssetPaths({
+        content: code,
+        fileType: "js",
+        entries,
+        serverUrl: getDevServerUrlOrUndefined(),
+      });
       return newCode === code ? null : { code: newCode, map: null };
     },
 
     generateBundle(_options, bundle) {
-      if (!prefix) return;
+      const entries = entriesCache.current || [];
+      if (!entries.length) return;
 
       for (const chunk of Object.values(bundle)) {
         if (chunk.type === "asset") {
@@ -76,8 +96,8 @@ export function vitePluginReplaceAssetPaths(isProd: boolean): Plugin {
             const newSource = replaceAssetPaths({
               content: source,
               fileType: "wxss",
-              dirs,
-              prefix,
+              entries,
+              serverUrl: getDevServerUrlOrUndefined(),
             });
             if (newSource !== source) {
               chunk.source = newSource;
@@ -87,38 +107,43 @@ export function vitePluginReplaceAssetPaths(isProd: boolean): Plugin {
       }
     },
 
-    configureServer(server) {
-      if (isProd || !cdn.dev?.enabled) return;
+    async configureServer(server) {
+      if (isProd) return;
 
-      for (const dir of dirs) {
-        const localPath = dir.slice(1);
-        const srcAssetsDir = resolve(cwd || process.cwd(), srcRoot, localPath);
-        const publicAssetsDir = resolve(cwd || process.cwd(), localPath);
+      const entries = await normalizeCopyEntries(
+        copyConfig,
+        cwd || process.cwd(),
+        srcRoot,
+        outDir,
+      );
+      const serverEntries = entries.filter(
+        (e) => e.replacement.kind === "server" && typeof e.find === "string",
+      );
 
-        server.middlewares.use(dir, (req, res, next) => {
+      for (const entry of serverEntries) {
+        const mountPath = entry.find as string;
+        // 以 from 文件的公共父目录作为 serve 根
+        const roots = new Set(entry.from.map((f) => dirname(resolve(f))));
+        const serveRoot =
+          roots.size === 1
+            ? [...roots][0]
+            : resolve(cwd || process.cwd(), srcRoot, mountPath.replace(/^\/+/, ""));
+
+        server.middlewares.use(mountPath, (req, res, next) => {
           const relPath = (req.url || "").slice(1);
-
-          const srcFile = join(srcAssetsDir, relPath);
+          const file = resolve(serveRoot, relPath);
+          if (!file.startsWith(serveRoot + sep) && file !== serveRoot) {
+            next();
+            return;
+          }
           try {
-            const data = readFileSync(srcFile);
-            res.setHeader("Content-Type", getMimeType(srcFile));
+            const data = readFileSync(file);
+            res.setHeader("Content-Type", getMimeType(file));
             res.end(data);
             return;
           } catch {
-            // src 下不存在，尝试 public 下
+            next();
           }
-
-          const publicFile = join(publicAssetsDir, relPath);
-          try {
-            const data = readFileSync(publicFile);
-            res.setHeader("Content-Type", getMimeType(publicFile));
-            res.end(data);
-            return;
-          } catch {
-            // public 下也不存在
-          }
-
-          next();
         });
       }
     },

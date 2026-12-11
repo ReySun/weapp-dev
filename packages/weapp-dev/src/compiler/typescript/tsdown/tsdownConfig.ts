@@ -1,6 +1,6 @@
 import type { InlineConfig } from "tsdown";
 
-import { vitePluginReplaceAssetPaths } from "@/compiler/replace";
+import { hasDevServer, vitePluginReplaceAssetPaths } from "@/compiler/replace";
 import { WeappDevContext } from "@/config/mergedConfig";
 import { fsExists } from "@/utils/fs/fs";
 import { tsLogger } from "@/utils/logger";
@@ -15,6 +15,8 @@ import {
 } from "./vitePluginAutoWeappSplitChunk";
 import { vitePluginDeleteEmptyExport } from "./vitePluginDeleteEmptyExport";
 import { vitePluginRewritePnpmImport } from "./vitePluginRewritePnpmImport";
+import { getCopyableEntries } from "@/compiler/copy/copyAssets";
+import { normalizeCopyEntries } from "@/compiler/copy/pathRewrite";
 
 let isFirstWatchSuccess = true;
 export async function getTsdownConfig(params?: {
@@ -66,8 +68,14 @@ export async function getTsdownConfig(params?: {
     minify: isProd,
     unbundle,
     hash: false,
-    // 增量更新ts不关心复制文件
-    copy: !isIncremental ? (config.copy as any) : undefined,
+    // 增量更新时tsdown不处理复制；非增量时只复制 local entry，server/http entry 仅做路径替换
+    // （无 dev server 时 server mode 降级为复制）
+    copy: !isIncremental
+      ? getCopyableEntries(
+          await normalizeCopyEntries(config.copy, config.cwd, config.srcRoot, config.outDir),
+          hasDevServer(),
+        )
+      : undefined,
     alias: tsdownAlias as any,
     env: WeappDevContext.viteConfig.env,
     envFile: WeappDevContext.viteConfig.envFile,

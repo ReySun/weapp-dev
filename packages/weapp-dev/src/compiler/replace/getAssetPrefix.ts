@@ -11,35 +11,20 @@ export function getDevServerUrl(server: ViteDevServer): string | undefined {
 }
 
 /**
- * 根据当前环境获取资源前缀
- * - prod: 返回用户配置的 cdn.url
- * - dev: 若 cdn.dev.enabled 为 true，优先使用 cdn.dev.prefix，
- *        否则尝试从 viteDevServer 获取局域网地址（方便手机预览），
- *        若 viteDevServer 尚未启动，则从 viteConfig.server.port 回退构建 URL
+ * 获取真实运行中的 dev server 地址（无 server 时返回 undefined）。
+ * "server" mode 的路径替换只在有真实 server 时进行；
+ * undefined 时该 entry 应降级为 local（复制进 dist、不改写路径）。
  */
-export function getAssetPrefix(isProd: boolean): string | undefined {
-  const { cdn } = WeappDevContext.config;
-  if (!cdn) return;
-
-  if (isProd) {
-    return cdn.url;
-  }
-
-  if (!cdn.dev?.enabled) return;
-
-  if (cdn.dev.prefix) {
-    return cdn.dev.prefix;
-  }
-
+export function getDevServerUrlOrUndefined(): string | undefined {
   const server = WeappDevContext.viteDevServer;
-  if (server) {
-    const url = getDevServerUrl(server);
-    if (url) {
-      return url;
-    }
-  }
+  if (!server) return undefined;
+  const url = getDevServerUrl(server);
+  return url ? url.replace(/\/+$/, "") : undefined;
+}
 
-  // 回退：从 viteConfig 读取端口构建 URL
-  const port = WeappDevContext.viteConfig.server?.port ?? 5173;
-  return `http://localhost:${port}`;
+/**
+ * 是否有真实运行中的 dev server。
+ */
+export function hasDevServer(): boolean {
+  return Boolean(getDevServerUrlOrUndefined());
 }
