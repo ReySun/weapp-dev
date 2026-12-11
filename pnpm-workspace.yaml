@@ -5,21 +5,25 @@ packages:
 catalog:
   "@types/lodash-es": ^4.17.12
   fast-glob: ^3.3.3
-  less: ^4.6.4
+  less: ^4.9.1
   lodash-es: 4.18.1
-  miniprogram-api-typings: ^5.2.1
+  miniprogram-api-typings: ^5.3.1
   miniprogram-ci: ^2.1.31
   publint: 0.3.21
-  tsdown: ^0.22.3
-  tsx: ^4.22.4
-  vite: ^8.0.16
+  tsdown: ^0.23.9
+  tsx: ^4.22.15
+  vite: ^8.4.2
   weapp-tailwindcss: ^4.12.0
 
 onlyBuiltDependencies:
+  - "@parcel/watcher"
   - "@swc/core"
   - "@weapp-tailwindcss/merge"
+  - core-js
   - esbuild
+  - less
   - oxc-resolver
+  - protobufjs
   - rolldown
   - weapp-tailwindcss
 

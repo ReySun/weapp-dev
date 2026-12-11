@@ -17,14 +17,13 @@ export default defineConfig((options) => {
       lodashFix: "src/lodashFix.ts",
     },
     format: watch ? "esm" : (["esm", "cjs"] as Format[]),
+    checks: { legacyCjs: false },
     clean: !watch,
     report: !watch,
-    dts: {
-      tsgo: true,
-    },
+    dts: true,
     minify: !watch,
     hash: !watch,
     unbundle: false,
-    publint: true,
+    publint: !watch,
   };
 });
