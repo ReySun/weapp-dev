@@ -75,4 +75,3 @@ export function resolveCopyEntry(
 
   return { from, to: dest };
 }
-

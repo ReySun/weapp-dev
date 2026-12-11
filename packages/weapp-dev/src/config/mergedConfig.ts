@@ -33,7 +33,7 @@ export const initWeappDevContext = async () => {
   // vite 配置
   WeappDevContext.viteConfig = viteConfigFile?.config || {};
 
- // 合并 WeappDev 配置
+  // 合并 WeappDev 配置
   const userWeappConfig = (viteConfigFile?.config.weapp || {}) as Record<string, any>;
 
   // 旧 cdn 字段已移除，fail fast 并给出迁移示例

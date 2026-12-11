@@ -56,9 +56,7 @@ function resolveReplacement(mode: CopyEntryMode | undefined): ResolvedReplacemen
   if (HTTP_LIKE_RE.test(mode)) {
     return { kind: "http", url: mode.replace(/\/+$/, "") };
   }
-  throw new Error(
-    `[weapp-dev] copy.mode 仅支持 "local" | "server" | http(s) 链接，收到: ${mode}`,
-  );
+  throw new Error(`[weapp-dev] copy.mode 仅支持 "local" | "server" | http(s) 链接，收到: ${mode}`);
 }
 
 /**
@@ -138,9 +136,7 @@ export async function normalizeCopyEntries(
     for (let j = i + 1; j < stringFinds.length; j++) {
       const [a, b] = [stringFinds[i], stringFinds[j]];
       if (a.startsWith(b + "/") || b.startsWith(a + "/")) {
-        console.warn(
-          `[weapp-dev] copy 条目存在前缀包含关系: "${a}" 与 "${b}"，数组靠前者优先生效`,
-        );
+        console.warn(`[weapp-dev] copy 条目存在前缀包含关系: "${a}" 与 "${b}"，数组靠前者优先生效`);
       }
     }
   }

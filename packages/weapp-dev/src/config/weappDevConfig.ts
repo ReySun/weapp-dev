@@ -2,11 +2,10 @@ import type { LogLevel } from "vite";
 import type { createContext } from "weapp-tailwindcss/core";
 
 import type { CopyOptions, CopyOptionsFn } from "@/compiler/copy/copy";
+import type { WeappDevCopyEntry } from "@/compiler/copy/pathRewrite";
 import type { WeappPlatform } from "@/weapp/platform";
 
 import type { WeappDevComponentsConfig } from "./componentResolver";
-import type { WeappDevCopyEntry } from "@/compiler/copy/pathRewrite";
-
 
 type WeappTwConfig = Parameters<typeof createContext>[0];
 export type WeappDevTwConfig = WeappTwConfig & {

@@ -18,7 +18,10 @@ describe("resolveCopyEntry", () => {
 
   it("flatten=true 只保留文件名", () => {
     expect(
-      resolveCopyEntry({ from: "src/assets/cdn/images/logo.png", to: "dist/assets/cdn", flatten: true }, cwd),
+      resolveCopyEntry(
+        { from: "src/assets/cdn/images/logo.png", to: "dist/assets/cdn", flatten: true },
+        cwd,
+      ),
     ).toEqual({
       from: join(cwd, "src/assets/cdn/images/logo.png"),
       to: join(cwd, "dist/assets/cdn/logo.png"),

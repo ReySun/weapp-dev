@@ -1,5 +1,7 @@
 import type { InlineConfig } from "tsdown";
 
+import { getCopyableEntries } from "@/compiler/copy/copyAssets";
+import { normalizeCopyEntries } from "@/compiler/copy/pathRewrite";
 import { hasDevServer, vitePluginReplaceAssetPaths } from "@/compiler/replace";
 import { WeappDevContext } from "@/config/mergedConfig";
 import { fsExists } from "@/utils/fs/fs";
@@ -15,8 +17,6 @@ import {
 } from "./vitePluginAutoWeappSplitChunk";
 import { vitePluginDeleteEmptyExport } from "./vitePluginDeleteEmptyExport";
 import { vitePluginRewritePnpmImport } from "./vitePluginRewritePnpmImport";
-import { getCopyableEntries } from "@/compiler/copy/copyAssets";
-import { normalizeCopyEntries } from "@/compiler/copy/pathRewrite";
 
 let isFirstWatchSuccess = true;
 export async function getTsdownConfig(params?: {

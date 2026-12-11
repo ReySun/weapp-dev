@@ -18,9 +18,9 @@ import { getWeappFileFinalExtensions } from "@/weapp/platform";
 import { getAllWxmlGlobPattern } from "@/weapp/wxml";
 
 import { copySrcFileToDist } from "../copy/copySrcFileToDist";
+import { normalizeCopyEntries } from "../copy/pathRewrite";
 import { isWxmlFileChanged, wxmlFileChangedInfo, setWxmlCache } from "./cache";
 import { getComponentRegistry } from "./componentRegistry";
-import { normalizeCopyEntries } from "../copy/pathRewrite";
 
 /**
  * 转换所有 WXML 文件

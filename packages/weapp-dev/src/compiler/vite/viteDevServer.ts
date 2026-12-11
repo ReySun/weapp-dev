@@ -1,5 +1,6 @@
 import type { ViteDevServer } from "vite";
 
+import { normalizeCopyEntries } from "@/compiler/copy/pathRewrite";
 import { getDevServerUrl } from "@/compiler/replace";
 import { WeappDevContext } from "@/config/mergedConfig";
 
@@ -19,13 +20,7 @@ export async function createViteDevServer() {
 
   // 打印 "server" mode 的资源地址
   const { copy: copyConfig, cwd, srcRoot, outDir } = WeappDevContext.config;
-  const { normalizeCopyEntries } = await import("@/compiler/copy/pathRewrite");
-  const entries = await normalizeCopyEntries(
-    copyConfig,
-    cwd || process.cwd(),
-    srcRoot,
-    outDir,
-  );
+  const entries = await normalizeCopyEntries(copyConfig, cwd || process.cwd(), srcRoot, outDir);
   const url = getDevServerUrl(server);
   if (url) {
     const base = url.replace(/\/+$/, "");

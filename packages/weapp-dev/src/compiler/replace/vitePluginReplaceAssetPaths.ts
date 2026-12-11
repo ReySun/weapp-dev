@@ -3,10 +3,7 @@ import { dirname, resolve, sep } from "node:path";
 
 import type { Plugin } from "vite";
 
-import {
-  normalizeCopyEntries,
-  type NormalizedCopyEntry,
-} from "@/compiler/copy/pathRewrite";
+import { normalizeCopyEntries, type NormalizedCopyEntry } from "@/compiler/copy/pathRewrite";
 import { WeappDevContext } from "@/config/mergedConfig";
 import { WeappCssProcessorList } from "@/weapp/wxss";
 
@@ -110,12 +107,7 @@ export function vitePluginReplaceAssetPaths(isProd: boolean): Plugin {
     async configureServer(server) {
       if (isProd) return;
 
-      const entries = await normalizeCopyEntries(
-        copyConfig,
-        cwd || process.cwd(),
-        srcRoot,
-        outDir,
-      );
+      const entries = await normalizeCopyEntries(copyConfig, cwd || process.cwd(), srcRoot, outDir);
       const serverEntries = entries.filter(
         (e) => e.replacement.kind === "server" && typeof e.find === "string",
       );

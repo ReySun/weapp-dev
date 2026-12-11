@@ -62,7 +62,12 @@ describe("replaceAssetPaths", () => {
   it("server entry 用 serverUrl 替换；无 serverUrl 时不动", () => {
     const content = `<image src="/assets/cdn/banner.png" />`;
     expect(
-      replaceAssetPaths({ content, fileType: "wxml", entries: [serverEntry], serverUrl: "http://192.168.1.2:3000" }),
+      replaceAssetPaths({
+        content,
+        fileType: "wxml",
+        entries: [serverEntry],
+        serverUrl: "http://192.168.1.2:3000",
+      }),
     ).toBe(`<image src="http://192.168.1.2:3000/assets/cdn/banner.png" />`);
     expect(replaceAssetPaths({ content, fileType: "wxml", entries: [serverEntry] })).toBe(content);
   });
