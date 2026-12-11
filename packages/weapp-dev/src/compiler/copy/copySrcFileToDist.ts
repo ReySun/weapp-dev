@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 
-import { WeappDevContext } from "@/config/mergedConfig";
 import { fsCopy, fsExists } from "@/utils/fs/fs";
+import { resolveDistPath } from "@/utils/fs/resolveDistPath";
 import { copyLogger } from "@/utils/logger";
 
 /**
@@ -11,9 +11,7 @@ import { copyLogger } from "@/utils/logger";
  * @param showLog
  */
 export async function copySrcFileToDist(srcPath: string, showLog = false) {
-  const { config } = WeappDevContext;
-  const { srcRoot, outDir } = config;
-  const distPath = srcPath.replace(new RegExp(`/${srcRoot}/`), `/${outDir}/`);
+  const distPath = resolveDistPath(srcPath);
 
   if (!(await fsExists(srcPath))) {
     // copyLogger.warn(`${basename(srcPath)} 源文件不存在，跳过复制`);

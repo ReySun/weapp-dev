@@ -11,6 +11,7 @@ import { WeappDevContext } from "@/config/mergedConfig";
 import type { WeappTwContext } from "@/types/weapp-tw";
 import { ensureFile } from "@/utils/fs/ensureFile";
 import { fsStat } from "@/utils/fs/fs";
+import { resolveDistPath } from "@/utils/fs/resolveDistPath";
 import { wxmlLogger } from "@/utils/logger";
 import { replaceFileExt } from "@/utils/string/replaceFileExt";
 import { getWeappFileFinalExtensions } from "@/weapp/platform";
@@ -66,7 +67,7 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
     ? [!isJsonChanged ? _wxmlList : replaceFileExt(_wxmlList, wxmlExt)]
     : _wxmlList;
 
-  const { weappTwConfig, srcRoot, outDir } = WeappDevContext.config;
+  const { weappTwConfig } = WeappDevContext.config;
 
   if (!wxmlList || !wxmlList.length) {
     return;
@@ -99,7 +100,7 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
       );
 
       // 更新json文件
-      await copyOrReplaceJson({ wxmlFile, detectedComponents, srcRoot, outDir });
+      await copyOrReplaceJson({ wxmlFile, detectedComponents });
 
       // json变更的时候，wxml不需要更新
       if (isJsonChanged) {
@@ -146,7 +147,7 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
       }
 
       // 生成对应的 dist 文件路径
-      const distPath = wxmlFile.replace(new RegExp(`/${srcRoot}/`), `/${outDir}/`);
+      const distPath = resolveDistPath(wxmlFile);
 
       // 创建目录
       const distDir = dirname(distPath);
@@ -179,13 +180,9 @@ export async function transformWxmlFile(options: TransformWxmlFileOptions) {
 async function copyOrReplaceJson({
   wxmlFile,
   detectedComponents,
-  srcRoot,
-  outDir,
 }: {
   wxmlFile: string;
   detectedComponents: string[];
-  srcRoot: string;
-  outDir: string;
 }) {
   // const wxmlExt = (await getWeappFileFinalExtensions()).wxml;
   // 更新同名 wxml 的 dist json文件
@@ -224,8 +221,9 @@ async function copyOrReplaceJson({
 
     if (hasNewComponents) {
       ensureFile(
-        srcJsonPath.replace(new RegExp(`/${srcRoot}/`), `/${outDir}/`),
+        resolveDistPath(srcJsonPath),
         JSON.stringify(json, null, 2),
+        { overwrite: true },
       );
     } else {
       await copySrcFileToDist(srcJsonPath);
