@@ -2,11 +2,16 @@ import { rm } from "node:fs/promises";
 import path, { resolve } from "node:path";
 
 import { debounce } from "lodash-es";
-import type { Plugin } from "vite";
+import type { Plugin, ViteDevServer } from "vite";
 
+import {
+  compileCloudFunctions,
+  onCloudDependenciesChanged,
+} from "@/compiler/cloud/compileCloudFunctions";
 import { WeappDevContext } from "@/config/mergedConfig";
 import { isPathInsideSrcRoot, resolveDistPath } from "@/utils/fs/resolveDistPath";
 import {
+  cloudLogger,
   copyLogger,
   formatLogPath,
   jsonLogger,
@@ -25,6 +30,7 @@ import { transformWxmlFile } from "../wxml/transformWxml";
 import { compileWxss } from "../wxss/compileWxss";
 
 export function vitePluginDevFileWatcher(): Plugin {
+  let stopCloudWatcher: (() => void) | undefined;
   return {
     name: "weapp-dev-vite:dev-file-watcher",
 
@@ -42,12 +48,14 @@ export function vitePluginDevFileWatcher(): Plugin {
         watchLogger.info("文件监听已就绪");
 
         server.watcher.on("add", (path) => {
+          if (cloudWatcher?.handleFile(path, "add")) return;
           if (!isPathInsideSrcRoot(path)) {
             return;
           }
           getDebounceHandler(path, "add", assetCopyWatcher)();
         });
         server.watcher.on("change", (path) => {
+          if (cloudWatcher?.handleFile(path, "change")) return;
           // src 外部、项目内的 TS 依赖，后续会注册到 vite watcher
           // src外的非ts文件变化直接跳过
           if (!path.endsWith(".ts") && !isPathInsideSrcRoot(path)) {
@@ -56,13 +64,19 @@ export function vitePluginDevFileWatcher(): Plugin {
           getDebounceHandler(path, "change", assetCopyWatcher)();
         });
         server.watcher.on("unlink", (path) => {
+          if (cloudWatcher?.handleFile(path, "unlink")) return;
           if (!isPathInsideSrcRoot(path)) {
             return;
           }
           getDebounceHandler(path, "unlink", assetCopyWatcher)();
         });
       });
+      const cloudWatcher = createCloudFunctionWatcher(server.watcher);
+      stopCloudWatcher = cloudWatcher?.cancel;
       await assetCopyWatcher.ready;
+    },
+    closeBundle() {
+      stopCloudWatcher?.();
     },
   };
 }
@@ -73,6 +87,74 @@ type FileEvent = keyof typeof fileEventLabels;
 // 防抖函数映射，以文件路径+事件作为键
 const fileEventDebounceMs = 200;
 const debounceHandlers = new Map<string, ReturnType<typeof debounce>>();
+
+/**
+ * 将云函数根目录注册到 Vite watcher，并接管该目录内的文件事件。
+ * 合并入口、包配置和构建依赖的变化，再走独立的云函数编译管线。
+ * 删除事件会把源文件路径交给编译器，由编译器判断是否清理对应的 JS 产物。
+ * 事件处理返回 true 表示属于云函数目录，小程序监听器可以跳过该事件。
+ */
+function createCloudFunctionWatcher(watcher: ViteDevServer["watcher"]) {
+  const { cwd, cloudfunctionRoot } = WeappDevContext.config;
+  if (!cloudfunctionRoot) return;
+  const cloudRoot = resolve(cwd, cloudfunctionRoot);
+  let dependencies: ReadonlySet<string> = new Set();
+  const stopTrackingDependencies = onCloudDependenciesChanged((files) => {
+    const newFiles = [...files].filter((file) => !dependencies.has(file));
+    dependencies = files;
+    if (newFiles.length) watcher.add(newFiles);
+  });
+  const pendingCloudChanges = new Set<string>();
+  const deletedCloudFiles = new Set<string>();
+  const rebuildCloud = debounce(async () => {
+    const changes = [...pendingCloudChanges];
+    const deletedFiles = [...deletedCloudFiles];
+    pendingCloudChanges.clear();
+    deletedCloudFiles.clear();
+    const start = Date.now();
+    try {
+      const built = await compileCloudFunctions(deletedFiles);
+      const duration = Date.now() - start;
+      for (const change of changes) {
+        if (built) {
+          cloudLogger.success(`${change} · ${duration}ms`);
+        } else {
+          cloudLogger.info(`无云函数入口 · ${change} · ${duration}ms`);
+        }
+      }
+    } catch (error) {
+      cloudLogger.error(`重编译失败 · ${changes.join("、")} · ${Date.now() - start}ms`, error);
+    }
+  }, fileEventDebounceMs);
+
+  function handleCloudFile(file: string, event: FileEvent): boolean {
+    const absoluteFile = resolve(cwd, file);
+    const relativeFile = path.relative(cloudRoot, absoluteFile);
+    const segments = relativeFile.split(path.sep);
+    const insideCloud =
+      relativeFile !== "" && segments[0] !== ".." && !path.isAbsolute(relativeFile);
+    const isCloudInput =
+      insideCloud &&
+      !segments.includes("node_modules") &&
+      (file.endsWith(".ts") || (segments.length === 2 && segments[1] === "package.json"));
+
+    if (isCloudInput || dependencies.has(absoluteFile)) {
+      pendingCloudChanges.add(describeChange(absoluteFile, event));
+      if (event === "unlink") deletedCloudFiles.add(absoluteFile);
+      rebuildCloud();
+    }
+    return insideCloud;
+  }
+
+  watcher.add(cloudRoot);
+  return {
+    handleFile: handleCloudFile,
+    cancel() {
+      stopTrackingDependencies();
+      rebuildCloud.cancel();
+    },
+  };
+}
 
 // 文件改名会连续触发 add 和 unlink，合并全量编译，并等待上一轮编译结束。
 const addedTsEntries = new Set<string>();

@@ -53,6 +53,13 @@ export async function initCommand({
       buildTaskType,
     });
     checkMiniprogramRoot();
+    if (!isProd) {
+      const { WeappDevContext } = await import("@/config/mergedConfig");
+      if (WeappDevContext.config.cloudfunctionRoot) {
+        const { ensureGetViteDevServer } = await import("@/compiler/vite/viteDevServer");
+        await ensureGetViteDevServer();
+      }
+    }
   } catch {
     spinner.fail("weapp dev 初始化失败");
   }

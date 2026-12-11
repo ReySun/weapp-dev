@@ -6,6 +6,7 @@ import { DefaultWeappDevConfig } from "@/config/weappDevConfig";
 import type { WeappTwContext } from "@/types/weapp-tw";
 import { isDirectory } from "@/utils/fs/isDirectory";
 import { resolve } from "@/utils/fs/resolve";
+import { resolveCloudfunctionRoot } from "@/weapp/resolveCloudfunctionRoot";
 import { isTailwindcssEnabled } from "@/weapp/tw";
 
 interface IWeappDevCtx {
@@ -43,6 +44,9 @@ export const initWeappDevContext = async () => {
       WeappDevContext.config.srcRoot = "miniprogram";
     }
   }
+
+  WeappDevContext.config.cloudfunctionRoot = resolveCloudfunctionRoot();
+  console.log(WeappDevContext.config.cloudfunctionRoot);
 
   // 归一化 cdn.dirs，确保均以 "/" 开头
   if (WeappDevContext.config.cdn?.dirs) {

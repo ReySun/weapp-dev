@@ -40,6 +40,7 @@ export const wxssLogger = createLogger("WXSS");
 export const wxmlLogger = createLogger("WXML");
 export const jsonLogger = createLogger("JSON");
 export const tsLogger = createLogger("TS");
+export const cloudLogger = createLogger("CLOUD");
 export const copyLogger = createLogger("COPY");
 export const watchLogger = createLogger();
 export const npmLogger = createLogger("NPM");

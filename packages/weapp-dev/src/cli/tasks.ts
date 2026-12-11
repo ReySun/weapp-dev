@@ -1,6 +1,7 @@
 import { Listr, color, type PresetTimer } from "listr2";
 import { globSync } from "tinyglobby";
 
+import { compileCloudFunctions } from "@/compiler/cloud/compileCloudFunctions";
 import { resolveCopyEntries } from "@/compiler/copy/copy";
 import { copyAssets, getInnerCopyEntry } from "@/compiler/copy/copyAssets";
 import { buildWeappAllNpm, hasNpmToBeBuild } from "@/compiler/npm/buildNpm";
@@ -101,6 +102,15 @@ export async function buildAllTasks({
           return;
         }
         await compileAllTs(isProd);
+      },
+    },
+    {
+      type: BuildTaskTypeEnum.cloud,
+      title: "编译云函数",
+      task: async (_ctx, task) => {
+        if (!(await compileCloudFunctions())) {
+          task.skip("编译云函数（已跳过）");
+        }
       },
     },
   ];

@@ -63,6 +63,20 @@ export interface WeappDevConfig {
   srcRoot?: string;
 
   /**
+   * 云函数目录。省略时使用 `project.config.json` 中的 `cloudfunctionRoot`。
+   * 无论从哪里配置，云函数目录都必须与 `srcRoot` 同级，否则会跳过云函数处理。
+   * 这样小程序源码和云函数各有独立目录，避免小程序构建扫描或复制云函数文件。
+   *
+   * 云函数编译约定：扫描直属子目录中的 `package.json`，将 `main` 末尾的
+   * `.js` 换成 `.ts` 作为独立编译入口，编译结果写到入口同级的原 `main` 路径。
+   * 例如，`main` 为 `index.js` 时，将 `index.ts` 编译为 `index.js`，没有`index.ts`则跳过。
+   * 
+   * 编译的ts打包为一个js文件
+   * 这里这么处理主要是考虑可以可以使用src目录下的其他代码、类型定义等
+   */
+  cloudfunctionRoot?: string;
+
+  /**
    * 输出目录
    * @default 'dist'
    */

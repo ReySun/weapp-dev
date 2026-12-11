@@ -4,6 +4,7 @@ export enum BuildTaskTypeEnum {
   wxml = "wxml",
   copy = "copy",
   ts = "ts",
+  cloud = "cloud",
 }
 
 export interface BuildOptions {
