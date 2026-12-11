@@ -1,3 +1,0 @@
-<view class="todo-panel">
-  <text>{{text}}</text>
-</view>
