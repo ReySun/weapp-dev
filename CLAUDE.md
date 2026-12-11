@@ -114,7 +114,7 @@ A child-process task manager (`worker/taskManager.ts`) forks `worker/process.ts`
 
 ### Lint/Format Rules
 
-- Oxlint config in `oxlint.config.ts` — ignores `examples/`, `.claude/`, `.trae/`, `.agents/`
+- Oxlint config in `oxlint.config.ts` — ignores `.claude/`, `.trae/`, `.agents/`
 - `@typescript-eslint/consistent-type-imports` is enforced
 - `no-useless-catch` and `no-useless-empty-export` are disabled
 - Oxfmt sorts imports and Tailwind classes

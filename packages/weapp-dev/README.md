@@ -25,6 +25,8 @@ npm install -D weapp-dev
 
 ## 快速开始
 
+新建原生小程序项目可以从 [weapp-dev-template 模板仓库](https://github.com/ReySun/weapp-dev-template) 开始。
+
 在项目根目录创建 `vite.config.ts`：
 
 ```ts

@@ -18,22 +18,6 @@
       "description": "tsdown watch mode for miniprogram-json-schema package (no web server)"
     },
     {
-      "name": "basic-ts-tw-example",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["run", "dev"],
-      "port": 3000,
-      "cwd": "examples/basic-ts-tw",
-      "description": "weapp-dev dev server for basic-ts-tw example (Vite on :3000)"
-    },
-    {
-      "name": "asset-replace-example",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["run", "dev"],
-      "port": 3000,
-      "cwd": "examples/asset-replace",
-      "description": "weapp-dev dev server for asset-replace example (Vite on :3000)"
-    },
-    {
       "name": "docs",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["docs:dev", "--port", "5199", "--strictPort"],

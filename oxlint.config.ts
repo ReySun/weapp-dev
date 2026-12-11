@@ -1,7 +1,6 @@
 import { defineConfig } from "oxlint";
 
 export const ignorePatterns = [
-  "examples/**",
   ".trae",
   ".claude",
   ".agents",

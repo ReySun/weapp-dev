@@ -165,4 +165,4 @@ Sass（dart-sass）则不会把 `-` 和 `[]` 拆分解析，标识符原样保�
 ## 参考
 
 - [weapp-tailwindcss 文档](https://tw.icebreaker.top/)（注意：`weapp-dev` 锁定 v4 版本线，应参考 [v4 文档](https://v4.tw.icebreaker.top/)）
-- 完整示例：[examples/basic-ts-tw](https://github.com/ReySun/weapp-dev/tree/main/examples/basic-ts-tw)
+- 项目模板：[weapp-dev-template](https://github.com/ReySun/weapp-dev-template)

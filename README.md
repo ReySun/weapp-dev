@@ -25,6 +25,8 @@
 
 ## 快速开始
 
+新建原生小程序项目可以从 [weapp-dev-template 模板仓库](https://github.com/ReySun/weapp-dev-template) 开始。
+
 ```bash
 # 安装 CLI
 npm install -g weapp-dev

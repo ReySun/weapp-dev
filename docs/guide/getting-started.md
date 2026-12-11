@@ -1,5 +1,7 @@
 # 快速开始
 
+新建项目可以从 [weapp-dev-template 模板仓库](https://github.com/ReySun/weapp-dev-template) 开始。已有原生小程序项目可以按下面的步骤接入。
+
 ## 环境要求
 
 - Node.js **>= 24**
@@ -109,10 +111,3 @@ pnpm build
 - 使用 Less/Sass → [样式（WXSS）](/guide/styling)
 - 拆分主包体积 → [npm 依赖](/guide/npm) 与 [静态资源 CDN](/guide/assets-cdn)
 - 完整配置说明 → [weapp 配置](/config/weapp)
-
-## 示例项目
-
-仓库内置了完整示例，可以直接参考：
-
-- [`examples/basic-ts-tw`](https://github.com/ReySun/weapp-dev/tree/main/examples/basic-ts-tw) — TypeScript + Less + Tailwind CSS + Vant Weapp
-- [`examples/asset-replace`](https://github.com/ReySun/weapp-dev/tree/main/examples/asset-replace) — 静态资源 CDN 外置示例

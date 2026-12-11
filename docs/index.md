@@ -13,6 +13,9 @@ hero:
     - theme: alt
       text: 配置参考
       link: /config/
+    - theme: alt
+      text: 项目模板
+      link: https://github.com/ReySun/weapp-dev-template
 
 features:
   - icon: ⚡️
